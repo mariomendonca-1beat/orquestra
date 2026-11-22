@@ -60,15 +60,15 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 ### Demanda de um repo só → você mesmo faz
 
 Crie uma worktree para não sujar o checkout principal:
-`git -C {{RAIZ}}/<repo> worktree add {{RAIZ}}/<repo>-wt-{{SLUG}} <branch>`, trabalhe nela,
+`mkdir -p {{WORKTREES}} && git -C {{RAIZ}}/<repo> worktree add {{WORKTREES}}/<repo>-wt-{{SLUG}} <branch>`, trabalhe nela,
 verifique (build, lint, testes do projeto), commite. Para abrir os PRs o fluxo do plugin
 exige o comando de usuário `/jaguar-plus:pr-open`, que você não pode invocar sozinho:
-deixe o shell com cwd na worktree (`cd {{RAIZ}}/<repo>-wt-{{SLUG}}`), escreva
+deixe o shell com cwd na worktree (`cd {{WORKTREES}}/<repo>-wt-{{SLUG}}`), escreva
 `PRONTO PARA PR: <worktree>` e pare. O orquestrador dispara o comando para você.
 Depois do PR aberto, faça o self-review **num subagent novo** (ferramenta Agent,
 `general-purpose`), nunca no seu contexto, que tem o viés de quem implementou. O prompt é
 exatamente este, sem resumo nem justificativas:
-`Leia {{SELFREVIEW}} e siga. worktree={{RAIZ}}/<repo>-wt-{{SLUG}} PRs=<links> spec={{DEMANDA}}/spec.md`.
+`Leia {{SELFREVIEW}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} PRs=<links> spec={{DEMANDA}}/spec.md`.
 Se vier `AINDA NÃO`, corrija, commite, faça push e rode **outro** subagent novo. Com
 `PRONTO PARA REVIEW`: se o repo é o `jaguar-plus`, aplique a **Regra do jaguar-plus** (abaixo);
 depois siga para o passo de fechamento.

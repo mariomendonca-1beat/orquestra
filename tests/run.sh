@@ -53,6 +53,8 @@ grep -q "Leia $HOME_ORQ/prompts/self-review.md" "$ESTADO/pivot/.prompt-lider.md"
 grep -q "pane rename w1:p1 pivot - lider" "$STUB_DIR/calls" && ok "pane do líder rotulada" || nok "pane do líder rotulada"
 grep -q "agent prompt lider-pivot Leia o arquivo $ESTADO/pivot/.prompt-lider.md" "$STUB_DIR/calls" \
   && ok "líder recebe o template" || nok "líder recebe o template"
+grep -q "worktree add $ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "prompt do líder põe a worktree em worktrees/" || nok "worktrees/ no prompt do líder"
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
 deve_falhar "demanda duplicada" "já existe" "$ORQ" nova pivot "$T/brief.md"
 
@@ -76,8 +78,8 @@ env ORQ_PAPEL=lider "$ORQ" estado pivot implementando >/dev/null
 deve_falhar "dev não cria dev" "dev não cria" env ORQ_PAPEL=dev "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
 deve_falhar "branch inexistente" "branch-open" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend nao-existe
 deve_passar "cria dev" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
-[ -d "$ORQ_RAIZ/jaguar-plus-frontend-wt-pivot" ] && ok "worktree criada" || nok "worktree criada"
-igual "branch da worktree" "$(git -C "$ORQ_RAIZ/jaguar-plus-frontend-wt-pivot" branch --show-current)" feat/pivot
+[ -d "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" ] && ok "worktree criada" || nok "worktree criada"
+igual "branch da worktree" "$(git -C "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" branch --show-current)" feat/pivot
 grep -q "agent start dev-pivot-frontend" "$STUB_DIR/calls" && ok "nome curto do dev" || nok "nome curto do dev"
 grep -q "pane split --pane w1:p1 --direction right" "$STUB_DIR/calls" && ok "1º dev à direita do líder" || nok "1º dev à direita"
 [ -f "$ESTADO/pivot/jaguar-plus-frontend.md" ] && ok "canal do dev criado" || nok "canal do dev"
@@ -87,7 +89,7 @@ grep -q "pane report-metadata w1:p[0-9]* --source orq --agent claude --display-a
 grep -q "pane split .*--env ORQ_PAPEL=dev .*--env DISABLE_AUTO_UPDATE=true" "$STUB_DIR/calls" && ok "pane do dev sem update do omz" || nok "omz env no split"
 P="$ESTADO/pivot/.prompt-dev-jaguar-plus-frontend.md"
 grep -q "{{" "$P" && nok "prompt do dev sem placeholders" || ok "prompt do dev sem placeholders"
-grep -q "Leia $HOME_ORQ/prompts/self-review.md e siga. worktree=$ORQ_RAIZ/jaguar-plus-frontend-wt-pivot" "$P" \
+grep -q "Leia $HOME_ORQ/prompts/self-review.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha self-review em subagent" || nok "self-review no prompt do dev"
 deve_falhar "dev duplicado" "já existe" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
 novo_repo jaguar-plus feat/pivot
@@ -145,13 +147,26 @@ echo "$out" | grep -q "rótulos reaplicados a 3 agente" && ok "rotula os agentes
 grep -q "workspace rename w1 pivot" "$STUB_DIR/calls" && ok "renomeia o workspace para o slug" || nok "workspace rename"
 grep -q "pane report-metadata .*--display-agent dev plus" "$STUB_DIR/calls" && ok "rotular dá nome ao dev plus" || nok "rotular dev plus"
 deve_falhar "rotular demanda inexistente" "não existe" "$ORQ" rotular fantasma
-echo sujo > "$ORQ_RAIZ/jaguar-plus-frontend-wt-pivot/arq"
+echo sujo > "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot/arq"
 out="$("$ORQ" fechar pivot 2>&1)"
 echo "$out" | grep -q "mantida .*frontend-wt-pivot: tem mudanças" && ok "mantém worktree suja" || nok "worktree suja: $out"
 echo "$out" | grep -q "mantida .*jaguar-plus-wt-pivot: branch sem upstream" && ok "mantém branch sem push" || nok "sem upstream: $out"
 igual "fase final" "$(cat "$ESTADO/pivot/estado")" concluida
 out="$("$ORQ" rotular 2>&1)"
 echo "$out" | grep -q "a 0 agente" && ok "rotular ignora concluídas" || nok "rotular concluída: $out"
+
+echo "worktree no caminho antigo"
+# demanda criada antes de worktrees/: o caminho antigo está em `agentes` e fechar/reviver o seguem
+"$ORQ" nova legado "$T/brief.md" >/dev/null 2>&1
+git init -q --bare "$T/remoto.git"
+novo_repo jaguar-beta feat/legado
+git -C "$ORQ_RAIZ/jaguar-beta" remote add origin "$T/remoto.git"
+git -C "$ORQ_RAIZ/jaguar-beta" push -q -u origin feat/legado 2>/dev/null
+git -C "$ORQ_RAIZ/jaguar-beta" worktree add -q "$ORQ_RAIZ/jaguar-beta-wt-legado" feat/legado
+echo "dev-legado-beta w1:p9 w1 dev jaguar-beta $ORQ_RAIZ/jaguar-beta-wt-legado" >> "$ESTADO/legado/agentes"
+out="$("$ORQ" fechar legado 2>&1)"
+echo "$out" | grep -q "removida $ORQ_RAIZ/jaguar-beta-wt-legado" && ok "fechar remove worktree pushada no caminho antigo" || nok "fechar legado: $out"
+[ ! -e "$ORQ_RAIZ/jaguar-beta-wt-legado" ] && ok "worktree antiga removida do disco" || nok "worktree antiga ainda existe"
 
 echo "subida protegida"
 out="$(STUB_OMZ=1 "$ORQ" nova omz "$T/brief.md" 2>&1)"
