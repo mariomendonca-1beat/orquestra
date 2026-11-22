@@ -87,6 +87,7 @@ h() { "$HERDR" "$@"; }
 
 renderizar() { # template destino slug [repo branch worktree]
   sed -e "s|{{SLUG}}|$3|g" -e "s|{{ORQ}}|$ORQ|g" -e "s|{{RAIZ}}|$RAIZ|g" \
+      -e "s|{{WORKTREES}}|$WORKTREES|g" \
       -e "s|{{SELFREVIEW}}|$ORQ_HOME/prompts/self-review.md|g" \
       -e "s|{{DEMANDA}}|$(dir_demanda "$3")|g" -e "s|{{REPO}}|${4:-}|g" \
       -e "s|{{BRANCH}}|${5:-}|g" -e "s|{{WORKTREE}}|${6:-}|g" "$1" > "$2"
@@ -253,8 +254,9 @@ cmd_dev() {
   ap="$(apelido "$repo")"
   nome="dev-$slug-$ap"
   [ -z "$(agente_campo "$slug" "$nome" 1)" ] || die "'$nome' já existe nesta demanda (morto? use orq reviver $slug $repo)"
-  wt="$RAIZ/$repo-wt-$slug"
+  wt="$WORKTREES/$repo-wt-$slug"
   [ ! -e "$wt" ] || die "worktree '$wt' já existe; decida se reaproveita ou remove"
+  mkdir -p "$WORKTREES"
   git -C "$RAIZ/$repo" worktree add -q "$wt" "$branch"
 
   # primeiro dev à direita do líder; os seguintes empilhados abaixo do último dev
@@ -557,6 +559,9 @@ main() {
   command -v jq >/dev/null || die "precisa do jq"
   RAIZ="$(achar_raiz)"
   ESTADO="${ORQ_ESTADO:-$RAIZ/.orquestra/demandas}"
+  # worktrees novas nascem aqui; as antigas ($RAIZ/<repo>-wt-<slug>) ficam onde estão,
+  # e fechar/reviver as acham pelo caminho gravado em `agentes`
+  WORKTREES="$RAIZ/worktrees"
   case "$sub" in
     prs) ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-prs" "$@" ;;
     painel) ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-painel" "$@" ;;

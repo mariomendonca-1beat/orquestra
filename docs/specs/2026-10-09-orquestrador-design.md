@@ -78,7 +78,7 @@ jaguar/
 │       ├── historico                  ← log de transições
 │       ├── prs                        ← links, gravados ao entrar em pr-aberto
 │       └── <repo>.md                  ← canal dev → líder
-└── <repo>-wt-<slug>/                  ← worktrees criadas pelo orq (convenção existente)
+└── worktrees/<repo>-wt-<slug>/        ← worktrees criadas pelo orq (antes de 2026-11: <repo>-wt-<slug>/ na raiz; as antigas ficam lá)
 ```
 
 ### 3.1 Skill `orquestrador` (`skills/orquestrador/SKILL.md`)
@@ -103,7 +103,7 @@ explicando o motivo e o próximo passo.
 |---|---|---|
 | `orq nova <slug> <arquivo-brief>` | orquestrador | cria `demandas/<slug>/`, workspace herdr `<slug>`, sobe o líder `lider-<slug>` com `lider.md` preenchido; fase `nova` |
 | `orq estado <slug> <fase> [nota]` | líder, orquestrador | muda a fase validando a transição (seção 4); `pr-aberto` → `pr-aberto` regrava os links em `prs` |
-| `orq dev <slug> <repo> <branch>` | líder | **exige fase `implementando`**; cria `<repo>-wt-<slug>` via `git worktree add` na branch existente, faz split de pane no workspace da demanda, sobe `dev-<slug>-<repo>` com `dev.md` preenchido |
+| `orq dev <slug> <repo> <branch>` | líder | **exige fase `implementando`**; cria `worktrees/<repo>-wt-<slug>` via `git worktree add` na branch existente, faz split de pane no workspace da demanda, sobe `dev-<slug>-<repo>` com `dev.md` preenchido |
 | `orq falar <agente> "<msg>"` | orquestrador, líder | `herdr agent prompt`; em timeout, não reenvia — imprime as últimas linhas da pane |
 | `orq ler <agente> [linhas]` | orquestrador, líder | `herdr agent read --source recent-unwrapped` |
 | `orq teclas <agente> <tecla>…` | orquestrador | `herdr agent send-keys` (resposta a diálogo de permissão, sempre após decisão do usuário) |
@@ -309,8 +309,8 @@ escopo aprovado: atualiza e avisa **cada dev afetado** via `orq falar`. Se não 
 
 - Sessões reais via herdr, não subagents, para orquestrador/líder/dev: cada dev carrega
   `CLAUDE.md`/skills do seu repo, é visível e interativo.
-- Workspace herdr por demanda (hábito existente do usuário); worktrees irmãs
-  `<repo>-wt-<slug>` via `git worktree add` (não `herdr worktree create`, que abriria
+- Workspace herdr por demanda (hábito existente do usuário); worktrees em
+  `worktrees/<repo>-wt-<slug>` via `git worktree add` (não `herdr worktree create`, que abriria
   workspace próprio).
 - Mecânica centralizada em script (abordagem B); hooks adiados.
 - Plugin local com layout do `jaguar-plus`, estado fora do plugin, para migrar copiando.
