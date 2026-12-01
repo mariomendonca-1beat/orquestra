@@ -47,8 +47,13 @@ grep -q "workspace create .*--label pivot --no-focus" "$STUB_DIR/calls" && ok "w
 grep -q "workspace create .*--env DISABLE_AUTO_UPDATE=true" "$STUB_DIR/calls" && ok "workspace sem update do omz" || nok "omz env no workspace"
 grep -q "pane report-metadata w1:p1 --source orq --agent claude --display-agent lider" "$STUB_DIR/calls" \
   && ok "líder exibido como lider na lista de agentes" || nok "display-agent do líder"
-grep -q "Leia $HOME_ORQ/prompts/self-review.md" "$ESTADO/pivot/.prompt-lider.md" \
+grep -q "Leia $ESTADO/pivot/.prompt-self-review.md" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder aponta o self-review em subagent" || nok "self-review no prompt do líder"
+[ -s "$ESTADO/pivot/.prompt-self-review.md" ] && ! grep -q "{{" "$ESTADO/pivot/.prompt-self-review.md" \
+  && ok "self-review renderizado na demanda" || nok "self-review renderizado na demanda"
+grep -q '`jp:branch-open`' "$ESTADO/pivot/.prompt-lider.md" && grep -q '"/jp:pr-open"' "$ESTADO/pivot/.prompt-lider.md" \
+  && grep -q "devflow login" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "sem plugin legível: prefixo /jp: e devflow login" || nok "prefixo padrão no prompt do líder"
 [ -s "$HOME_ORQ/prompts/self-review.md" ] && ok "prompt do subagent de self-review existe" || nok "prompts/self-review.md"
 grep -q "pane rename w1:p1 pivot - lider" "$STUB_DIR/calls" && ok "pane do líder rotulada" || nok "pane do líder rotulada"
 grep -q "agent prompt lider-pivot Leia o arquivo $ESTADO/pivot/.prompt-lider.md" "$STUB_DIR/calls" \
@@ -89,7 +94,7 @@ grep -q "pane report-metadata w1:p[0-9]* --source orq --agent claude --display-a
 grep -q "pane split .*--env ORQ_PAPEL=dev .*--env DISABLE_AUTO_UPDATE=true" "$STUB_DIR/calls" && ok "pane do dev sem update do omz" || nok "omz env no split"
 P="$ESTADO/pivot/.prompt-dev-jaguar-plus-frontend.md"
 grep -q "{{" "$P" && nok "prompt do dev sem placeholders" || ok "prompt do dev sem placeholders"
-grep -q "Leia $HOME_ORQ/prompts/self-review.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
+grep -q "Leia $ESTADO/pivot/.prompt-self-review.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha self-review em subagent" || nok "self-review no prompt do dev"
 deve_falhar "dev duplicado" "já existe" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
 novo_repo jaguar-plus feat/pivot
@@ -131,6 +136,32 @@ grep -q "RETOMADA" "$ESTADO/pivot/.prompt-dev-jaguar-plus.md.retomada" && ok "pr
 echo "falar"
 deve_passar "falar com vivo" "$ORQ" falar lider-pivot "oi"
 deve_falhar "falar com inexistente" "NÃO reenvie" "$ORQ" falar fantasma "oi"
+
+echo "plugin: prefixo e língua (ADR 0019)"
+# plugin falso no escopo de usuário: hoje (jaguar-plus 0.46.2) e depois (jp 0.47.0)
+plugin_falso() { # nome versão -> $T/plugins-<versão>.json
+  local d="$T/plugin-$2"; mkdir -p "$d/.claude-plugin"
+  jq -n --arg n "$1" --arg v "$2" '{name: $n, version: $v}' > "$d/.claude-plugin/plugin.json"
+  jq -n --arg u "$d" '{plugins: {"jaguar-plus@onebeat": [{scope: "user", installPath: $u}]}}' > "$T/plugins-$2.json"; }
+plugin_falso jaguar-plus 0.46.2; plugin_falso jp 0.47.0
+ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" falar lider-pivot "/jp:pr-open" >/dev/null 2>&1
+grep -q "agent prompt lider-pivot /jaguar-plus:pr-open " "$STUB_DIR/calls" && ok "falar /jp: vira /jaguar-plus: no 0.46.2" || nok "falar no 0.46.2"
+ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" falar lider-pivot "/jaguar-plus:pr-open" >/dev/null 2>&1
+grep -q "agent prompt lider-pivot /jp:pr-open " "$STUB_DIR/calls" && ok "falar /jaguar-plus: vira /jp: no 0.47.0" || nok "falar no 0.47.0"
+ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" falar lider-pivot "use /jp:flow depois" >/dev/null 2>&1
+grep -q "agent prompt lider-pivot use /jp:flow depois " "$STUB_DIR/calls" && ok "falar só troca no começo da mensagem" || nok "falar no meio"
+EPL="$T/estado-plugin"   # estado à parte: as demandas daqui não contam nos testes seguintes
+ORQ_ESTADO="$EPL" ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" nova plug46 "$T/brief.md" >/dev/null 2>&1
+PL="$EPL/plug46/.prompt-lider.md"
+grep -q '`jaguar-plus:branch-open`' "$PL" && grep -q '"/jaguar-plus:pr-open"' "$PL" && grep -q '`jaguar-plus:ledger`' "$PL" \
+  && grep -q "devflow entrar" "$PL" && ! grep -q "jp:[a-z]" "$PL" \
+  && ok "0.46.2: prompt do líder com /jaguar-plus: e devflow entrar" || nok "prompt do líder no 0.46.2"
+grep -q '`jaguar-plus:pr-self-review`' "$EPL/plug46/.prompt-self-review.md" \
+  && ok "0.46.2: self-review com jaguar-plus:pr-self-review" || nok "self-review no 0.46.2"
+ORQ_ESTADO="$EPL" ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" nova plug47 "$T/brief.md" >/dev/null 2>&1
+PL="$EPL/plug47/.prompt-lider.md"
+grep -q '`jp:branch-open`' "$PL" && grep -q "devflow login" "$PL" && ! grep -q "jaguar-plus:[a-z]" "$PL" \
+  && ok "0.47.0: prompt do líder com /jp: e devflow login" || nok "prompt do líder no 0.47.0"
 
 echo "pr-aberto e fechar"
 deve_falhar "pr-aberto sem link" "links" env ORQ_PAPEL=lider "$ORQ" estado pivot pr-aberto "feito"
@@ -225,7 +256,7 @@ tem "ordem quebrada já remediada" "⚠ jaguar-plus#21: ordem quebrada: PRD merj
 tem "remediada não bloqueia o passo" "pode fechar: \`orq fechar d-ordem\`"
 tem "PRD merjado sem STG listado" "⚠ jaguar-plus#24: PRD merjado e nenhum STG do repo listado na demanda: ordem não verificada"
 tem "STG aprovado mas BEHIND tem passo" "→ Próximo: jaguar-beta: STG #61 aprovado: merjar"
-tem "STG merjado sem PRD vivo não é 'pode fechar'" "→ Próximo: jaguar-beta: validar em HML e registrar \`flow validado\`; nenhum PRD vivo listado na demanda"
+tem "STG merjado sem PRD vivo não é 'pode fechar'" "→ Próximo: jaguar-beta: validar em HML e registrar \`flow validate\`; nenhum PRD vivo listado na demanda"
 nao "ambiente único sem alerta de STG" "unico#1: PRD merjado e nenhum STG"
 tem "ambiente único: PRD aberto aguarda review" "→ Próximo: unico: PRD #2 aguarda review/merge"
 tem "PR inexistente não derruba o relatório" "⚠ jaguar-beta#999: PR não encontrado no GitHub"
@@ -238,7 +269,7 @@ nao "deploy_hml posterior ao merge cala o alerta" "jaguar-plus#20: merjado sem"
 tem "sql merjado em PRD com deploy_prod anterior ao merge alerta" "⚠ jaguar-plus#33: merjado sem \`deploy_prod\`: migração não registrada como aplicada (\`/deploy production\`)"
 tem "base fora da topologia" "⚠ jaguar-beta#42: base \`develop\` não é a de HML nem a de PROD"
 tem "PRD sem validado (antigo e de bot não contam)" "⚠ jaguar-beta#41: PRD aberto sem \`validado\`"
-tem "passo validar" "validar em HML e registrar \`flow validado\`; depois merjar o PRD #41"
+tem "passo validar" "validar em HML e registrar \`flow validate\`; depois merjar o PRD #41"
 tem "UNKNOWN resolvido no retry" "| jaguar-beta | [#51](https://github.com/o/r/pull/51) | PRD | 🟡 aberto | BLOCKED (falta aprovação) |"
 tem "pronto para merge" "→ Próximo: jaguar-beta: merjar o PRD #51 (validado em 22/10)"
 tem "UNKNOWN persistente" "| STG | 🟡 aberto | calculando (UNKNOWN) |"
@@ -250,6 +281,12 @@ nao "concluída fica fora" "## d-feita"
 nao "demanda sem prs fica fora" "## d-semprs"
 tem "resumo" "**Agora:** 15 demanda(s) · 28 PRs · 16 merjados · 1 pronto(s) para merge · 1 com conflito · 2 alerta(s) de deploy"
 tem "primeira execução" "sem execução anterior"
+# no 0.46.2 (antes do ADR 0019) a dica usa o subcomando antigo; cópia do estado para não mexer no cache
+cp -R "$EP" "$T/estado-prs-46"
+o46="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$T/estado-prs-46" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
+  ORQ_GH="$AQUI/gh-stub" ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" prs --sem-fila 2>&1)"
+echo "$o46" | grep -qF "validar em HML e registrar \`flow validado\`; depois merjar o PRD #41" \
+  && ok "passo validar no 0.46.2 usa o nome antigo" || nok "passo validar no 0.46.2: $o46"
 out="$(prs --todas 2>&1)"; tem "--todas inclui concluída" "## d-feita — concluida"
 out="$(prs d-semprs 2>&1)"; tem "slug sem prs" "Sem PRs com URL"
 out="$(prs 2>&1)"; tem "segunda execução: nada mudou" "nada mudou"
@@ -361,7 +398,7 @@ EQ="$T/estado-quadro"; FX2="$T/fixtures-quadro"; FF="$T/fila-fixtures"; mkdir -p
 # plugin falso: o de usuário (0.39.2) e um de projeto antigo, que não pode ser usado
 for v in user:0.39.2 proj:0.20.1; do
   d="$T/plugin-${v%%:*}"; mkdir -p "$d/skills/flow/scripts" "$d/.claude-plugin"; : > "$d/skills/flow/scripts/flow-queue.mjs"
-  jq -n --arg v "${v##*:}" '{version: $v}' > "$d/.claude-plugin/plugin.json"
+  jq -n --arg v "${v##*:}" '{name: "jaguar-plus", version: $v}' > "$d/.claude-plugin/plugin.json"
 done
 jq -n --arg u "$T/plugin-user" --arg p "$T/plugin-proj" '{plugins: {"jaguar-plus@onebeat": [
   {scope: "project", projectPath: "/x", installPath: $p, version: "0.20.1"},

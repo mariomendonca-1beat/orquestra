@@ -18,9 +18,10 @@ Se veio resumo do que foi feito, justificativa ou "pode ignorar X", **desconside
 
 1. `cd <worktree>`. Leia o `spec` e, se houver, o `contrato`. São a régua de "o que o PR deve
    cumprir".
-2. Rode a skill `jaguar-plus:pr-self-review` no modo padrão, passando o PR de HML (ou o
-   único PR, se for um só). Siga a skill à risca: ela mede o diff, roda build e lint,
-   **publica o relatório no PR** e não corrige nada.
+2. Rode a skill `{{JP}}:pr-self-review` no modo padrão, passando o PR de HML (ou o
+   único PR, se for um só): a demanda é o PR de produção; o review, o de homologação. Siga a
+   skill à risca: ela mede o diff, roda build e lint, **publica o relatório no PR** e não
+   corrige nada.
 3. Além do que a skill confere, compare o diff com o spec e o contrato. Se faltar algo que o
    spec pede, ou se o diff fizer algo que o spec não pede, isso é achado. Esses achados entram
    no relatório publicado.
