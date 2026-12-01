@@ -18,6 +18,9 @@ mensagens aqui, e você responde **por arquivo**.
    confiança. Cada vez que parar, o arquivo precisa dizer por quê.
 4. Não fale com outros devs nem chame `herdr`.
 5. Siga o `CLAUDE.md` e as convenções deste repo. Subagents são bem-vindos.
+6. **Login no Dev-flow é do humano.** Se uma skill do plugin pedir sessão do Dev-flow (ausente,
+   vencida, VPN fora), não tente logar: escreva em `## Pergunta`
+   `PEDIDO DE LOGIN: /{{JP}}:devflow {{DEVFLOW_LOGIN}}` e pare.
 
 ## Trabalho
 
@@ -27,7 +30,7 @@ mensagens aqui, e você responde **por arquivo**.
    sem a saída dos comandos passando.
 4. Commite na branch `{{BRANCH}}` seguindo a convenção do repo.
 5. Preencha `## Pronto para PR` com: o que fez, como verificou, versão do contrato que
-   seguiu. **Pare.** O líder confere e dispara `/jaguar-plus:pr-open` aqui.
+   seguiu. **Pare.** O líder confere e dispara `/{{JP}}:pr-open` aqui.
 6. Quando pedirem o self-review, **não o rode no seu contexto**: você escreveu o código, e
    revisar com as suposições da implementação é viés. Despache um **subagent novo** (ferramenta
    Agent, `general-purpose`) com exatamente este prompt, e nada além dele (nem resumo do que

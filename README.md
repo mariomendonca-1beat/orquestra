@@ -23,8 +23,14 @@ alertas): `scripts/orq prs`, ou `/orquestra:demandas-prs`; só lê e dispensa o 
 `fechar` o regravam sozinhos com dados locais, e `orq prs` com os PRs já lidos. Demandas criadas antes dos rótulos atuais:
 `scripts/orq rotular` reaplica os nomes na lista de agentes do herdr. O quadro das demandas (situação, próximo passo e
 quem, recados por pessoa, decisões): `scripts/orq prs --quadro`, ou `/orquestra:demandas-prs`; estado e vez vêm da fila do
-`/jaguar-plus:flow` (cache de 15 min em `demandas/.fila/`), pessoas e TTL em `config/pessoas.json`. O `orq esperar` do
+`/jp:flow` (cache de 15 min em `demandas/.fila/`), pessoas e TTL em `config/pessoas.json`. O `orq esperar` do
 orquestrador também acorda com eventos do GitHub nos PRs das demandas (linhas `github …`). Testes: `bash tests/run.sh`.
+
+Comandos do plugin jaguar-plus: a documentação daqui escreve `/jp:` e os subcomandos em inglês (ADR 0019 do plugin).
+Até o plugin 0.47.0 o prefixo é `/jaguar-plus:` e os subcomandos são os em português; o orq lê o plugin instalado
+(`scripts/orq-plugin.sh`) e usa o nome que funciona na máquina: nos prompts que renderiza (`{{JP}}`,
+`{{DEVFLOW_LOGIN}}`), no `orq falar` (uma mensagem que começa com `/jp:` ou `/jaguar-plus:` sai com o prefixo
+instalado) e nos textos do quadro e do painel.
 Design completo: `docs/specs/2026-10-09-orquestrador-design.md`.
 
 O estado das demandas fica em `demandas/`, fora do git.

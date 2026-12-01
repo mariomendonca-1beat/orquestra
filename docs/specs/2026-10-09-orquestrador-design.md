@@ -3,6 +3,10 @@
 Data: 2026-10-09
 Status: aprovado; implementado em 0.1.0 (plugin local)
 
+> Nota (2026-12-01): documento histórico. Os comandos do plugin aparecem aqui como `jaguar-plus:x`; pelo ADR 0019
+> do plugin o prefixo passa a `/jp:` (0.47.0) e os subcomandos a inglês. O orq resolve o nome vigente sozinho
+> (`scripts/orq-plugin.sh`); as instruções vivas estão em `prompts/` e `skills/`.
+
 ## 1. Objetivo
 
 Uma sessão Claude Code rodando em `jaguar/` vira um **orquestrador**: conversa com o

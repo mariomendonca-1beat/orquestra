@@ -8,6 +8,8 @@
 # Regras (spec prs-quadro v2): Situação = o repo menos avançado; Próximo = um item por repo na
 # ordem de merge; ⚠ só para risco de quebrar PRD, ℹ para o resto; recados por pessoa; decisões.
 
+# o prefixo e a língua do plugin instalado (scripts/orq-plugin.sh, exportados por quem chama o jq)
+def jp: env.ORQ_JP_PREFIXO // "jp";
 def hora: localtime | strftime("%H:%M");
 def diames: localtime | strftime("%d/%m");
 
@@ -220,5 +222,5 @@ def quadro($cfg; $loc; $apr):
         else to_entries[] | "\(.key + 1). \(.value)" end ),
     "",
     ( [ $a.demandas[].repos[].filaAvisos[]? ] | unique[] | "ℹ \(.)" ),
-    ( if $heur then "_ℹ marca passo vindo da heurística do orq (fila do flow indisponível); o resto vem da fila do `/jaguar-plus:flow`._"
-      else "_Situação e próximo passo vêm da fila do `/jaguar-plus:flow`; pessoas em `config/pessoas.json`._" end );
+    ( if $heur then "_ℹ marca passo vindo da heurística do orq (fila do flow indisponível); o resto vem da fila do `/\(jp):flow`._"
+      else "_Situação e próximo passo vêm da fila do `/\(jp):flow`; pessoas em `config/pessoas.json`._" end );

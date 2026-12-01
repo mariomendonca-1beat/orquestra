@@ -20,12 +20,16 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
 4. **Comunicação em estrela.** Devs falam só com você, por arquivo. Você fala com eles
    por `orq falar`. Dev nunca fala com dev.
 5. Mudança de fase só via `orq estado`; nunca edite `estado` à mão.
+6. **Login no Dev-flow é do humano.** O plugin lê e grava o fluxo no Dev-flow (via VPN). Se
+   uma skill dele pedir sessão (sessão ausente ou vencida, VPN fora), não tente logar nem
+   contornar: escreva `PEDIDO DE LOGIN: /{{JP}}:devflow {{DEVFLOW_LOGIN}}` e pare. O
+   orquestrador leva ao humano e te avisa quando puder seguir.
 
 ## Fase 1 — investigar e escrever o spec
 
 1. `orq estado {{SLUG}} investigando`
 2. Leia `{{DEMANDA}}/brief.md` (pode conter feedbacks de gates anteriores no fim).
-3. Consulte o ledger: skill `jaguar-plus:ledger` em modo consult, para os repos envolvidos.
+3. Consulte o ledger: skill `{{JP}}:ledger` em modo consult, para os repos envolvidos.
 4. Explore os repos envolvidos (subagents são bem-vindos para varreduras).
 5. Escreva `{{DEMANDA}}/spec.md`:
    - **Objetivo** e **critérios de aceite** verificáveis;
@@ -54,7 +58,7 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 ## Fase 2 — implementar (após receber `aprovado`)
 
 1. `orq estado {{SLUG}} implementando`
-2. Para **cada** repo do spec, rode a skill `jaguar-plus:branch-open` com cwd naquele repo
+2. Para **cada** repo do spec, rode a skill `{{JP}}:branch-open` com cwd naquele repo
    (ela corta a branch sem trocar de branch). Anote o nome da branch.
 
 ### Demanda de um repo só → você mesmo faz
@@ -62,7 +66,7 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 Crie uma worktree para não sujar o checkout principal:
 `mkdir -p {{WORKTREES}} && git -C {{RAIZ}}/<repo> worktree add {{WORKTREES}}/<repo>-wt-{{SLUG}} <branch>`, trabalhe nela,
 verifique (build, lint, testes do projeto), commite. Para abrir os PRs o fluxo do plugin
-exige o comando de usuário `/jaguar-plus:pr-open`, que você não pode invocar sozinho:
+exige o comando de usuário `/{{JP}}:pr-open`, que você não pode invocar sozinho:
 deixe o shell com cwd na worktree (`cd {{WORKTREES}}/<repo>-wt-{{SLUG}}`), escreva
 `PRONTO PARA PR: <worktree>` e pare. O orquestrador dispara o comando para você.
 Depois do PR aberto, faça o self-review **num subagent novo** (ferramenta Agent,
@@ -84,7 +88,7 @@ depois siga para o passo de fechamento.
      contrato e cabe no escopo, incremente a versão do `contrato.md` e avise **todos os
      devs afetados**. Se não cabe no escopo: regra 2;
    - **Pronto para PR**: confira o diff do dev contra o contrato e então dispare o
-     comando de usuário para ele: `orq falar dev-... "/jaguar-plus:pr-open"`. Depois que
+     comando de usuário para ele: `orq falar dev-... "/{{JP}}:pr-open"`. Depois que
      o PR abrir, peça o self-review com a mensagem completa (devs com prompt antigo também
      obedecem): `orq falar dev-... "self-review: NÃO rode no seu contexto. Despache um subagent
      novo (Agent, general-purpose) só com: Leia {{SELFREVIEW}} e siga. worktree=<worktree do
@@ -163,7 +167,8 @@ Antes de tudo, atualize "O que foi feito" no `{{DEMANDA}}/resumo.md` com o que o
 entregam para o usuário final (2-3 linhas). Volte a atualizar sempre que regravar os PRs ou
 que uma rodada de review mudar o que é entregue.
 
-`orq estado {{SLUG}} pr-aberto "<links de todos os PRs, um por linha>"` (PR só de HML por desenho, como um revert
+`orq estado {{SLUG}} pr-aberto "<links de todos os PRs, um por linha>"` (em cada par, o de PROD
+primeiro: a demanda é o PR de produção, o review é o de homologação; PR só de HML por desenho, como um revert
 em staging, leva `(só HML)` ou `(revert …)` na linha dele: o quadro não o trata como par incompleto) e responda com um
 resumo curto: PRs, ordem de merge, o veredito do self-review (do subagent) com o link do
 relatório de cada PR, com `jaguar-plus` o registro da Regra do jaguar-plus (item 6), e o que

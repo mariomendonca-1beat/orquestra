@@ -10,6 +10,9 @@ HERDR="${ORQ_HERDR:-herdr}"
 INTERVALO="${ORQ_INTERVALO:-10}"
 PAPEL="${ORQ_PAPEL:-orquestrador}"
 
+# shellcheck source=orq-plugin.sh
+. "$ORQ_HOME/scripts/orq-plugin.sh"
+
 FASES="nova investigando spec-pronto aprovado implementando pr-aberto concluida"
 
 die() { echo "orq: $*" >&2; exit 1; }
@@ -85,10 +88,21 @@ slug_do_agente() { # nome -> slug (procura em todas as demandas)
 
 h() { "$HERDR" "$@"; }
 
+# {{JP}} é o prefixo do plugin instalado (jaguar-plus hoje, jp a partir do 0.47.0) e
+# {{DEVFLOW_LOGIN}} o subcomando de login do devflow daquela versão (ADR 0019 do plugin).
+# O self-review do subagent também é renderizado, na pasta da demanda, e é ele que
+# {{SELFREVIEW}} aponta.
 renderizar() { # template destino slug [repo branch worktree]
+  local sr; sr="$(dir_demanda "$3")/.prompt-self-review.md"
+  _renderizar "$ORQ_HOME/prompts/self-review.md" "$sr" "$3"
+  _renderizar "$1" "$2" "$3" "${4:-}" "${5:-}" "${6:-}"
+}
+_renderizar() { # template destino slug [repo branch worktree]
+  local login=entrar; [ -z "$PLUGIN_INGLES" ] || login=login
   sed -e "s|{{SLUG}}|$3|g" -e "s|{{ORQ}}|$ORQ|g" -e "s|{{RAIZ}}|$RAIZ|g" \
       -e "s|{{WORKTREES}}|$WORKTREES|g" \
-      -e "s|{{SELFREVIEW}}|$ORQ_HOME/prompts/self-review.md|g" \
+      -e "s|{{SELFREVIEW}}|$(dir_demanda "$3")/.prompt-self-review.md|g" \
+      -e "s|{{JP}}|$PLUGIN_PREFIXO|g" -e "s|{{DEVFLOW_LOGIN}}|$login|g" \
       -e "s|{{DEMANDA}}|$(dir_demanda "$3")|g" -e "s|{{REPO}}|${4:-}|g" \
       -e "s|{{BRANCH}}|${5:-}|g" -e "s|{{WORKTREE}}|${6:-}|g" "$1" > "$2"
 }
@@ -250,7 +264,7 @@ cmd_dev() {
   d="$(dir_demanda "$slug")"
   [ -d "$RAIZ/$repo/.git" ] || [ -f "$RAIZ/$repo/.git" ] || die "repo '$RAIZ/$repo' não é um checkout git"
   git -C "$RAIZ/$repo" rev-parse --verify -q "refs/heads/$branch" >/dev/null \
-    || die "branch '$branch' não existe em $repo; rode jaguar-plus:branch-open antes"
+    || die "branch '$branch' não existe em $repo; rode $PLUGIN_PREFIXO:branch-open antes"
   ap="$(apelido "$repo")"
   nome="dev-$slug-$ap"
   [ -z "$(agente_campo "$slug" "$nome" 1)" ] || die "'$nome' já existe nesta demanda (morto? use orq reviver $slug $repo)"
@@ -277,8 +291,9 @@ cmd_dev() {
 
 cmd_falar() {
   [ $# -eq 2 ] || die "uso: orq falar <agente> \"<mensagem>\""
-  local saida
-  if ! saida="$(h agent prompt "$1" "$2" --wait --until working --until blocked --timeout 30000 2>&1)"; then
+  local saida msg
+  msg="$(plugin_cmd "$2")"   # "/jp:pr-open" vira o prefixo instalado
+  if ! saida="$(h agent prompt "$1" "$msg" --wait --until working --until blocked --timeout 30000 2>&1)"; then
     echo "$saida" >&2
     echo "orq: entrega a '$1' não confirmada. NÃO reenvie às cegas; últimas linhas da pane:" >&2
     h agent read "$1" --source recent-unwrapped --lines 30 >&2 || true
@@ -540,7 +555,7 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
                                       dispensa o herdr). nova/estado/fechar regravam o local
   orq prs --quadro [--rapido]         o quadro das demandas (o /demandas-prs): situação, próximo
                                       passo e quem, recados por pessoa e decisões suas. Estado e
-                                      vez vêm da fila do /jaguar-plus:flow (cache de 15 min);
+                                      vez vêm da fila do /jp:flow (cache de 15 min);
                                       --rapido usa o cache mesmo velho; --sem-fila: só heurística
   orq fila [--atualizar] [repo...]    idade do cache da fila do flow; --atualizar roda a fila
   orq nota <slug> "<texto>" | -       contexto que não está no GitHub, mostrado no quadro
@@ -557,6 +572,7 @@ main() {
   # `prs`, `painel`, `nota` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
   case "$sub" in prs|painel|nota|fila) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
   command -v jq >/dev/null || die "precisa do jq"
+  plugin_ler
   RAIZ="$(achar_raiz)"
   ESTADO="${ORQ_ESTADO:-$RAIZ/.orquestra/demandas}"
   # worktrees novas nascem aqui; as antigas ($RAIZ/<repo>-wt-<slug>) ficam onde estão,

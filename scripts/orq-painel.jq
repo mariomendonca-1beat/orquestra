@@ -156,7 +156,7 @@ def pagina($titulo; $corpo; $js):
   + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
   + "<title>\($titulo | e)</title><style>\(css)</style></head>\n<body><div class=\"wrap\">\n"
   + $corpo + "\n<footer>Próximo passo e “com quem” são heurística deste painel; o passo canônico de uma demanda é o "
-  + "<code>/jaguar-plus:flow</code> na branch dela.</footer></div>"
+  + "<code>/\(jp):flow</code> na branch dela.</footer></div>"
   + (if $js == "" then "" else "<script>\($js)</script>" end) + "</body></html>\n";
 
 def chip_quem: if . == null then "" else "<span class=\"quem q-\(if . == "?" then "x" else . end)\">\(e)</span>" end;

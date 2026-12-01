@@ -2,6 +2,9 @@
 # orq-prs e devolve a análise (`analisar`) e o markdown (`markdown`). Eventos seguem o
 # protocolo flow:event do jaguar-plus (referencia-eventos.md da skill flow).
 
+# o prefixo e a língua do plugin instalado (scripts/orq-plugin.sh, exportados por quem chama o jq)
+def jp: env.ORQ_JP_PREFIXO // "jp";
+def flow_validar: if (env.ORQ_JP_INGLES // "1") == "" then "flow validado" else "flow validate" end;
 def ts: if . == null then null else sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 end;
 def quando: if . == null then "?" else localtime | strftime("%d/%m %H:%M") end;
 def dia: if . == null then "?" else localtime | strftime("%d/%m") end;
@@ -118,18 +121,18 @@ def analisar_repo($prs; $topo):
           else "STG \($stgA | lista) aguarda review/merge" end
         elif ($prd | length) == 0 and $stgM != null then
           if $validado then "STG merjado e validado, mas nenhum PRD vivo listado na demanda: abrir o PRD ou regravar o `prs`"
-          else "validar em HML e registrar `flow validado`; nenhum PRD vivo listado na demanda" end
+          else "validar em HML e registrar `\(flow_validar)`; nenhum PRD vivo listado na demanda" end
         elif ($prdA | length) > 0 and $unico then
           "PRD \($prdA | lista) aguarda review/merge"
         elif ($prdA | length) > 0 and $stgM == null then
           "PRD \($prdA | lista) aberto, sem STG merjado listado na demanda"
         elif ($prdA | length) > 0 and ($validado | not) then
-          "validar em HML e registrar `flow validado`; depois merjar o PRD \($prdA | lista)"
+          "validar em HML e registrar `\(flow_validar)`; depois merjar o PRD \($prdA | lista)"
         elif ($prdA | length) > 0 then
           "merjar o PRD \($prdA | lista) (validado em \($val | dia))"
         else null end) };
 
-# --- a fila do /jaguar-plus:flow como fonte (orq-fila) -------------------------
+# --- a fila do /jp:flow como fonte (orq-fila) -------------------------
 # Um item da fila casa com o repo da demanda quando o hml, o prod ou o review dele é um PR do
 # arquivo `prs`. Casou: o passo, a vez e a Espera são os da fila, e os alertas que a heurística
 # deduzia sozinha (deploy, validado) saem — a fila é quem sabe. Não casou e tudo está merjado:
@@ -252,4 +255,4 @@ def markdown:
             else "→ Próximo: " + (map("\(map(.repo) | join(", ")): \(.[0].passo)") | join("; ")) end ),
         ( if ($d.ignoradas | length) > 0 then "(referências sem URL ignoradas: \($d.ignoradas | map("#\(.)") | join(", ")))" else empty end ),
         "" ),
-    "_Próximo passo vem da fila do `/jaguar-plus:flow` quando ela responde; a linha ℹ \"passo pela heurística do orq\" marca quando não._";
+    "_Próximo passo vem da fila do `/\(jp):flow` quando ela responde; a linha ℹ \"passo pela heurística do orq\" marca quando não._";

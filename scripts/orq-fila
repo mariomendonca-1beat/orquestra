@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# orq-fila — a fila do /jaguar-plus:flow (flow-queue.mjs --resumo) de cada repo, com cache e TTL.
+# orq-fila — a fila do /jp:flow (flow-queue.mjs --resumo) de cada repo, com cache e TTL.
 # Só lê: roda a fila do plugin no checkout principal de cada repo, sem escrever bloco nem PR.
 # Chamado pelo orq (orq fila) e pelo orq-prs. Compatível com o bash 3.2 do macOS.
 #

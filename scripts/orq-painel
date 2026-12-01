@@ -9,6 +9,9 @@
 set -euo pipefail
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# prefixo e língua do plugin instalado, lidos pelos .jq (env.ORQ_JP_*)
+. "$AQUI/orq-plugin.sh"; plugin_ler
+export ORQ_JP_PREFIXO="$PLUGIN_PREFIXO" ORQ_JP_INGLES="$PLUGIN_INGLES"
 RAIZ="${ORQ_RAIZ:?orq-painel roda pelo orq (orq painel)}"
 ESTADO="${ORQ_ESTADO:?orq-painel roda pelo orq (orq painel)}"
 CACHE="$ESTADO/.painel-prs.json"
