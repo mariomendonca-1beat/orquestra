@@ -575,4 +575,122 @@ tem "esperar acorda com github" "github  q-prio  jaguar-plus#201  aprovado @igor
 sleep 1; [ -e "$EQ/.fila/jaguar-plus.invalido" ] && ok "evento invalida o cache da fila do repo" || nok "fila não invalidada"
 [ ! -e "$EQ/.fila/jaguar-beta.invalido" ] && ok "e só do repo do evento" || nok "invalidou repo sem evento"
 
+echo "plugin-diario"
+# tudo falso: claude, osascript, launchctl, plugin instalado e marketplace
+PD="$T/pd"; PR="$PD/raiz"; PE="$PD/estado"; PM="$PD/mkt"; SC="$PD/stub"; PJD="$PD/plugins.json"
+mkt() { # nome versão
+  mkdir -p "$PM/.claude-plugin"; jq -n --arg n "$1" --arg v "$2" '{name: $n, version: $v}' > "$PM/.claude-plugin/plugin.json"; }
+pd_reset() { # versão-instalada
+  rm -rf "$PD"; mkdir -p "$PR/jaguar-beta" "$PR/jaguar-plus" "$PR/jaguar-plus-wt-velha" "$PE" "$SC" "$PD/inst/.claude-plugin"
+  jq -n --arg v "$1" '{name: "jaguar-plus", version: $v}' > "$PD/inst/.claude-plugin/plugin.json"
+  jq -n --arg v "$1" --arg ip "$PD/inst" --arg r "$PR" '{plugins: {"jaguar-plus@onebeat": [
+    {scope: "user", installPath: $ip, version: $v},
+    {scope: "project", projectPath: "\($r)/jaguar-beta", installPath: $ip, version: $v},
+    {scope: "project", projectPath: "\($r)/jaguar-plus", installPath: $ip, version: $v},
+    {scope: "project", projectPath: "\($r)/jaguar-plus-frontend", installPath: $ip, version: $v},
+    {scope: "project", projectPath: "\($r)/jaguar-plus-wt-velha", installPath: $ip, version: "0.41.0"}]}}' > "$PJD"
+  mkt jaguar-plus "$1"
+  printf '%s\n' '# Changelog' '' '- **0.47.1** · 2026-12-03 · #177 — fix: depois' '- **0.47.0** · 2026-12-02 · #176 — feat: prefixo /jp' \
+    '- **0.46.3** · 2026-12-02 · #175 — fix: pequeno' '- **0.46.2** · 2026-12-01 · #174 — docs: atual' '- **0.46.1** · 2026-11-30 · #172 — fix: velho' > "$PM/CHANGELOG.md"; }
+pa() { env ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_CLAUDE="$AQUI/claude-stub" ORQ_NOTIFICAR="$AQUI/notificar-stub" \
+  ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" STUB_CLAUDE_DIR="$SC" "$@" "$HOME_ORQ/scripts/orq-plugin-atualizar"; }
+porq() { env -u ORQ_HERDR -u HERDR_ENV ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" \
+  STUB_CLAUDE_DIR="$SC" ORQ_CLAUDE="$AQUI/claude-stub" ORQ_NOTIFICAR="$AQUI/notificar-stub" \
+  ORQ_LAUNCHCTL="$AQUI/launchctl-stub" ORQ_LAUNCHAGENTS="$PD/LaunchAgents" "$ORQ" "$@"; }
+vu() { jq -r '.plugins["jaguar-plus@onebeat"][] | select(.scope == "user") | .version' "$PJD"; }
+vp() { jq -r --arg d "$PR/$1" '.plugins["jaguar-plus@onebeat"][] | select(.projectPath == $d) | .version' "$PJD"; }
+nunca_y() { grep -Eq -- '(^| )(-y|--yes|--accept-command)( |$)' "$SC/calls" && nok "nenhuma chamada com -y/--accept-command" || ok "nenhuma chamada com -y/--accept-command"; }
+
+# 1. sem novidade
+pd_reset 0.46.2
+pa >/dev/null 2>&1; igual "sem novidade: sai 0" "$?" 0
+grep -q "marketplace update onebeat --json" "$SC/calls" && ok "atualiza o marketplace" || nok "marketplace update"
+grep -q "plugin update" "$SC/calls" && nok "sem novidade não roda update" || ok "sem novidade não roda update"
+[ ! -e "$SC/notificacoes" ] && ok "sem novidade não notifica" || nok "notificou sem novidade"
+[ ! -e "$PE/.plugin-atualizado" ] && ok "sem evento" || nok "evento sem novidade"
+grep -q "em dia 0.46.2" "$PE/.plugin-diario/ultima-checagem" && ok "registra a última checagem" || nok "ultima-checagem"
+out="$(porq plugin-diario status 2>&1)"; tem "status mostra a checagem" "última checagem: "; tem "status: não instalado" "não instalado"
+
+# 2. com novidade (0.46.2 -> 0.46.3, mesmo nome)
+pd_reset 0.46.2; mkt jaguar-plus 0.46.3
+pa >/dev/null 2>&1; igual "com novidade: sai 0" "$?" 0
+igual "user atualizado" "$(vu)" 0.46.3
+igual "jaguar-beta atualizado" "$(vp jaguar-beta)" 0.46.3
+igual "jaguar-plus atualizado" "$(vp jaguar-plus)" 0.46.3
+igual "worktree antiga não é tocada" "$(vp jaguar-plus-wt-velha)" 0.41.0
+grep -q "^$PR/jaguar-plus | plugin update jaguar-plus@onebeat --scope project --json" "$SC/calls" \
+  && ok "update de projeto roda de dentro da pasta" || nok "cwd do update de projeto"
+igual "um update por escopo/projeto existente" "$(grep -c 'plugin update' "$SC/calls")" 3
+grep -q "jaguar-plus-frontend: pasta não existe, pulado" "$PE/.plugin-diario/log" && ok "pasta inexistente pulada e logada" || nok "pasta inexistente"
+nunca_y
+grep -q 'display notification "jaguar-plus 0.46.2 → 0.46.3: reinicie as sessões" with title "orquestra"' "$SC/notificacoes" \
+  && ok "notifica X → Y" || nok "notificação: $(cat "$SC/notificacoes" 2>/dev/null)"
+head -n1 "$PE/.plugin-atualizado" | grep -q "^plugin  atualizado 0.46.2 -> 0.46.3 (reiniciar sessões)$" && ok "evento gravado" || nok "evento: $(cat "$PE/.plugin-atualizado")"
+igual "recorte do changelog: só (antiga, nova]" "$(grep -c '^        - \*\*' "$PE/.plugin-atualizado")" 1
+grep -q "#175" "$PE/.plugin-atualizado" && ok "recorte traz a 0.46.3" || nok "recorte 0.46.3"
+out="$(ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" status 2>&1)"; tem "orq status mostra a atualização não vista" "plugin jaguar-plus — atualizado 0.46.2 -> 0.46.3 (reiniciar sessões) (não visto pelo esperar)"
+out="$(env -u ORQ_HERDR HERDR_ENV=1 ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_PLUGINS_JSON="$PJD" "$ORQ" esperar --max 5 2>&1)"
+tem "esperar global acorda com o plugin" "plugin  atualizado 0.46.2 -> 0.46.3 (reiniciar sessões)"
+tem "e traz o changelog" "- **0.46.3** · 2026-12-02 · #175 — fix: pequeno"
+[ ! -e "$PE/.plugin-atualizado" ] && ok "evento consumido" || nok "evento não consumido"
+out="$(ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" status 2>&1)"; tem "status depois: última checagem" "plugin jaguar-plus — última checagem"
+pa >/dev/null 2>&1; igual "rodada seguinte: em dia, sem notificar de novo" "$(wc -l < "$SC/notificacoes" | tr -d ' ')" 1
+
+# 3. update pedindo confirmação
+pd_reset 0.46.2; mkt jaguar-plus 0.46.3
+pa STUB_UPDATE=confirmar >/dev/null 2>&1; igual "confirmação: sai 2" "$?" 2
+igual "user não muda" "$(vu)" 0.46.2
+grep -q "scope project" "$SC/calls" && nok "projetos não tentados" || ok "projetos não tentados"
+nunca_y
+grep -q "pede confirmação" "$SC/notificacoes" && ok "notifica que pede confirmação" || nok "notificação confirmação"
+grep -q "NÃO aplicado: pede confirmação" "$PE/.plugin-atualizado" && ok "evento de não aplicado" || nok "evento confirmação"
+pd_reset 0.46.2; mkt jaguar-plus 0.46.3
+pa STUB_UPDATE_PROJETO=confirmar >/dev/null 2>&1; igual "projeto pede confirmação: sai 2" "$?" 2
+grep -q "projetos NÃO atualizados: jaguar-beta(confirmar) jaguar-plus(confirmar)" "$PE/.plugin-atualizado" \
+  && ok "lista os projetos pendentes" || nok "pendentes: $(cat "$PE/.plugin-atualizado")"
+
+# 4. mudança de prefixo (jaguar-plus 0.46.2 -> jp 0.47.1)
+pd_reset 0.46.2; mkt jp 0.47.1
+pa >/dev/null 2>&1
+grep -q "PREFIXO MUDOU: /jaguar-plus: -> /jp:: reviva líderes e devs vivos (orq reviver)" "$PE/.plugin-atualizado" \
+  && ok "destaca mudança de prefixo" || nok "prefixo: $(head -n1 "$PE/.plugin-atualizado")"
+grep -q "prefixo dos comandos mudou" "$SC/notificacoes" && ok "notificação destaca o prefixo" || nok "notificação prefixo"
+igual "recorte com 3 versões" "$(grep -c '^        - \*\*' "$PE/.plugin-atualizado")" 3
+pd_reset 0.46.2; mkt jaguar-plus 0.47.0
+pa >/dev/null 2>&1
+grep -q "COMANDOS MUDARAM (ADR 0019, 0.47.0)" "$PE/.plugin-atualizado" && ok "cruzar 0.47.0 sem trocar o nome também destaca" || nok "cruzou 0.47.0"
+
+# 5. marketplace falhando: avisa na 2ª seguida
+pd_reset 0.46.2
+pa STUB_MKT_FALHA=1 >/dev/null 2>&1; igual "falha: sai 2" "$?" 2
+[ ! -e "$SC/notificacoes" ] && ok "1ª falha não notifica" || nok "notificou na 1ª"
+pa STUB_MKT_FALHA=1 >/dev/null 2>&1
+grep -q "falhou 2x seguidas" "$SC/notificacoes" && ok "2ª falha notifica" || nok "2ª falha"
+grep -q "checagem falhou 2x" "$PE/.plugin-atualizado" && ok "2ª falha vira evento" || nok "evento 2ª falha"
+pa STUB_MKT_FALHA=1 >/dev/null 2>&1; igual "3ª não repete" "$(wc -l < "$SC/notificacoes" | tr -d ' ')" 1
+pa >/dev/null 2>&1; igual "sucesso zera as falhas" "$(cat "$PE/.plugin-diario/falhas")" 0
+mkdir "$PE/.plugin-diario/lock"; : > "$SC/calls"
+pa >/dev/null 2>&1; igual "lock: rodada concorrente sai sem chamar o claude" "$(wc -l < "$SC/calls" | tr -d ' ')" 0
+rmdir "$PE/.plugin-diario/lock"
+
+# 6. agendamento
+PL="$PD/LaunchAgents/com.orquestra.plugin-diario.plist"
+deve_falhar "horário inválido" "horário inválido" porq plugin-diario instalar 8h
+deve_passar "instala" porq plugin-diario instalar
+plutil -lint -s "$PL" && ok "plist válido" || nok "plist inválido"
+igual "RunAtLoad falso" "$(plutil -extract RunAtLoad raw "$PL")" false
+igual "seg a sex" "$(plutil -extract StartCalendarInterval raw "$PL")" 5
+igual "08:00" "$(plutil -extract StartCalendarInterval.0.Hour raw "$PL"):$(plutil -extract StartCalendarInterval.4.Minute raw "$PL")" "8:0"
+igual "sexta é Weekday 5" "$(plutil -extract StartCalendarInterval.4.Weekday raw "$PL")" 5
+igual "programa absoluto" "$(plutil -extract ProgramArguments.0 raw "$PL")" "$HOME_ORQ/scripts/orq-plugin-atualizar"
+igual "log fora do /tmp" "$(plutil -extract StandardOutPath raw "$PL")" "$PE/.plugin-diario/launchd.log"
+igual "claude absoluto no ambiente" "$(plutil -extract EnvironmentVariables.ORQ_CLAUDE raw "$PL")" "$AQUI/claude-stub"
+grep -q "^bootstrap gui/$(id -u) $PL" "$SC/launchctl" && ok "carrega no launchd" || nok "bootstrap"
+out="$(porq plugin-diario status 2>&1)"; tem "status mostra o agendamento" "agendado: seg a sex às 08:00"
+deve_passar "reinstala em outro horário" porq plugin-diario instalar 07:30
+igual "07:30" "$(plutil -extract StartCalendarInterval.2.Hour raw "$PL"):$(plutil -extract StartCalendarInterval.2.Minute raw "$PL")" "7:30"
+deve_passar "remove" porq plugin-diario remover
+[ ! -e "$PL" ] && ok "plist apagado" || nok "plist ficou"
+grep -q "^bootout gui/$(id -u)/com.orquestra.plugin-diario" "$SC/launchctl" && ok "descarrega do launchd" || nok "bootout"
+
 if [ "$falhas" -eq 0 ]; then echo "tudo verde"; else echo "$falhas falha(s)"; exit 1; fi

@@ -31,6 +31,18 @@ Até o plugin 0.47.0 o prefixo é `/jaguar-plus:` e os subcomandos são os em po
 (`scripts/orq-plugin.sh`) e usa o nome que funciona na máquina: nos prompts que renderiza (`{{JP}}`,
 `{{DEVFLOW_LOGIN}}`), no `orq falar` (uma mensagem que começa com `/jp:` ou `/jaguar-plus:` sai com o prefixo
 instalado) e nos textos do quadro e do painel.
+## Plugin em dia
+
+`scripts/orq plugin-diario instalar [HH:MM]` agenda no launchd (seg a sex, padrão 08:00) o
+`scripts/orq-plugin-atualizar`: ele atualiza o marketplace `onebeat` e, se saiu versão nova do
+`jaguar-plus`, roda `claude plugin update` no escopo de usuário e nos repos `jaguar-beta`,
+`jaguar-plus` e `jaguar-plus-frontend`. Nunca aceita comando declarado pelo marketplace: se o
+update pedir confirmação, só avisa. Versão nova vira notificação do macOS e evento no `orq esperar`
+global (com o trecho do CHANGELOG e destaque quando o prefixo dos comandos muda: reinicie ou
+`orq reviver` as sessões); o `orq status` mostra a linha do plugin. Sem novidade, só registra a
+checagem; falha do marketplace avisa na 2ª seguida. `orq plugin-diario status | remover | agora`;
+logs em `demandas/.plugin-diario/`.
+
 Design completo: `docs/specs/2026-10-09-orquestrador-design.md`.
 
 O estado das demandas fica em `demandas/`, fora do git.
