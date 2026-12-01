@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# claude falso para os testes do orq-plugin-atualizar. Grava as chamadas em $STUB_CLAUDE_DIR/calls
+# ("<pwd> | <args>") e simula:
+#   STUB_MKT_FALHA=1        o `plugin marketplace update` falha
+#   STUB_UPDATE=ok          o `plugin update` instala a versão do marketplace no escopo (e pasta) pedidos
+#   STUB_UPDATE=confirmar   pede confirmação de comando do marketplace (--json com shownCommand, rc 1)
+#   STUB_UPDATE=erro        falha
+#   STUB_UPDATE_PROJETO=... o mesmo, só para o escopo project (padrão: STUB_UPDATE)
+set -euo pipefail
+D="${STUB_CLAUDE_DIR:?}"; mkdir -p "$D"
+echo "$PWD | $*" >> "$D/calls"
+case "$1 $2 $3" in
+  "plugin marketplace update")
+    [ "${STUB_MKT_FALHA:-}" != 1 ] || { echo '{"ok":false,"error":"network"}'; exit 1; }
+    echo '{"ok":true}' ;;
+  "plugin update jaguar-plus@onebeat")
+    escopo="$5"; modo="${STUB_UPDATE:-ok}"
+    [ "$escopo" != project ] || modo="${STUB_UPDATE_PROJETO:-$modo}"
+    case "$modo" in
+      confirmar) echo '{"ok":false,"shownCommand":{"sha256":"abc123","command":"curl x"}}'; exit 1 ;;
+      erro) echo "boom" >&2; exit 1 ;;
+    esac
+    v="$(jq -r .version "$ORQ_MARKETPLACE_DIR/.claude-plugin/plugin.json")"
+    ip="$D/cache/$v"; mkdir -p "$ip/.claude-plugin"
+    cp "$ORQ_MARKETPLACE_DIR/.claude-plugin/plugin.json" "$ip/.claude-plugin/plugin.json"
+    jq --arg s "$escopo" --arg d "$PWD" --arg v "$v" --arg ip "$ip" '
+      .plugins["jaguar-plus@onebeat"] |= map(if .scope == $s and ($s == "user" or .projectPath == $d)
+        then .version = $v | .installPath = $ip else . end)' "$ORQ_PLUGINS_JSON" > "$ORQ_PLUGINS_JSON.tmp"
+    mv "$ORQ_PLUGINS_JSON.tmp" "$ORQ_PLUGINS_JSON"
+    echo "{\"ok\":true,\"newVersion\":\"$v\"}" ;;
+  *) echo "claude-stub: não sei '$*'" >&2; exit 9 ;;
+esac

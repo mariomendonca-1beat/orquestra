@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# launchctl falso: grava as chamadas em $STUB_CLAUDE_DIR/launchctl
+echo "$*" >> "${STUB_CLAUDE_DIR:?}/launchctl"

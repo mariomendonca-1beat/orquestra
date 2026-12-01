@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# osascript falso: grava os argumentos em $STUB_CLAUDE_DIR/notificacoes
+echo "$*" >> "${STUB_CLAUDE_DIR:?}/notificacoes"

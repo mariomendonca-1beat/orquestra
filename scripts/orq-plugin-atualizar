@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# orq-plugin-atualizar — confere se saiu versão nova do plugin jaguar-plus@onebeat e, se saiu,
+# atualiza (escopo de usuário e os 3 repos principais) e avisa. Roda sem herdr: é o que o
+# launchd chama 1x por dia (orq plugin-diario instalar). Compatível com o bash 3.2 do macOS.
+#
+# Nunca aceita comando declarado pelo marketplace (sem -y, sem --accept-command): se o update
+# pedir confirmação, só avisa.
+#
+# Arquivos (em <estado>/.plugin-diario/, fora do git):
+#   log              uma linha por passo de cada rodada
+#   historico        uma linha por atualização / aviso (permanente)
+#   ultima-checagem  "<data> <resultado>" da última rodada (o orq status e o plugin-diario status leem)
+#   falhas           falhas seguidas do marketplace (avisa na 2ª)
+# e <estado>/.plugin-atualizado: eventos ainda não vistos; o `orq esperar` global consome.
+#
+# Saída: 0 em dia ou atualizado; 2 quando algo pediu confirmação ou falhou.
+set -euo pipefail
+
+ORQ_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLAUDE="${ORQ_CLAUDE:-claude}"
+NOTIFICAR="${ORQ_NOTIFICAR:-osascript}"
+PJ="${ORQ_PLUGINS_JSON:-$HOME/.claude/plugins/installed_plugins.json}"
+MKT="${ORQ_MARKETPLACE_DIR:-$HOME/.claude/plugins/marketplaces/onebeat}"
+PLUGIN="jaguar-plus@onebeat"
+PROJETOS="jaguar-beta jaguar-plus jaguar-plus-frontend"   # decisão de 01/12: só os principais
+
+# shellcheck source=orq-plugin.sh
+. "$ORQ_HOME/scripts/orq-plugin.sh"
+
+if [ -n "${ORQ_RAIZ:-}" ]; then RAIZ="$ORQ_RAIZ"
+elif [ "$(basename "$ORQ_HOME")" = .orquestra ]; then RAIZ="$(dirname "$ORQ_HOME")"
+else echo "orq-plugin-atualizar: defina ORQ_RAIZ" >&2; exit 1; fi
+ESTADO="${ORQ_ESTADO:-$RAIZ/.orquestra/demandas}"
+D="$ESTADO/.plugin-diario"
+EVENTOS="$ESTADO/.plugin-atualizado"
+mkdir -p "$D"
+
+agora() { date '+%Y-%m-%d %H:%M'; }
+log() { printf '%s %s\n' "$(agora)" "$*" >> "$D/log"; }
+historico() { printf '%s %s\n' "$(agora)" "$*" >> "$D/historico"; }
+checagem() { printf '%s %s\n' "$(agora)" "$*" > "$D/ultima-checagem"; }
+evento() { printf '%s\n' "$@" >> "$EVENTOS"; }
+notificar() {
+  "$NOTIFICAR" -e "display notification \"$1\" with title \"orquestra\"" >/dev/null 2>&1 || log "notificação falhou"
+}
+
+# a > b em semver numérico (o mesmo critério do orq-plugin.sh)
+maior() {
+  jq -en --arg a "$1" --arg b "$2" 'def n: split(".") | map(tonumber? // 0); ($a | n) > ($b | n)' >/dev/null 2>&1
+}
+
+# versão e installPath da entrada de escopo user
+versao_user() { jq -r --arg p "$PLUGIN" '[.plugins[$p][]? | select(.scope == "user") | .version][0] // empty' "$PJ" 2>/dev/null || true; }
+path_user() { jq -r --arg p "$PLUGIN" '[.plugins[$p][]? | select(.scope == "user") | .installPath][0] // empty' "$PJ" 2>/dev/null || true; }
+nome_em() { jq -r '.name // empty' "$1/.claude-plugin/plugin.json" 2>/dev/null || true; }
+tem_projeto() { jq -e --arg p "$PLUGIN" --arg d "$1" '[.plugins[$p][]? | select(.scope == "project" and .projectPath == $d)] | length > 0' "$PJ" >/dev/null 2>&1; }
+
+# linhas do CHANGELOG com versão em (antiga, nova]
+recorte_changelog() {
+  [ -f "$MKT/CHANGELOG.md" ] || return 0
+  awk -v a="$1" -v b="$2" '
+    function cmp(x, y,   i, n, xs, ys, xi, yi) {
+      n = split(x, xs, "."); if (split(y, ys, ".") > n) n = split(y, ys, ".")
+      for (i = 1; i <= n; i++) { xi = xs[i] + 0; yi = ys[i] + 0; if (xi != yi) return xi < yi ? -1 : 1 }
+      return 0 }
+    /^- \*\*[0-9]+(\.[0-9]+)*\*\*/ {
+      v = $0; sub(/^- \*\*/, "", v); sub(/\*\*.*/, "", v)
+      if (cmp(v, a) > 0 && cmp(v, b) <= 0) print }' "$MKT/CHANGELOG.md"
+}
+
+# roda um update; devolve em RES: ok | confirmar | erro
+rodar_update() { # escopo [pasta]
+  local saida rc=0
+  if [ -n "${2:-}" ]; then
+    saida="$(cd "$2" && "$CLAUDE" plugin update "$PLUGIN" --scope "$1" --json </dev/null 2>&1)" || rc=$?
+  else
+    saida="$("$CLAUDE" plugin update "$PLUGIN" --scope "$1" --json </dev/null 2>&1)" || rc=$?
+  fi
+  log "update --scope $1${2:+ em $2}: rc=$rc $(echo "$saida" | tail -n1 | cut -c1-300)"
+  if echo "$saida" | grep -q '"shownCommand"'; then RES=confirmar
+  elif [ "$rc" -ne 0 ]; then RES=erro
+  else RES=ok; fi
+}
+
+# --- lock: duas rodadas não se atropelam --------------------------------------
+LOCK="$D/lock"
+if [ -d "$LOCK" ] && [ $(( $(date +%s) - $(stat -f %m "$LOCK" 2>/dev/null || stat -c %Y "$LOCK") )) -gt 1800 ]; then
+  rmdir "$LOCK" 2>/dev/null || true
+fi
+mkdir "$LOCK" 2>/dev/null || { log "outra rodada em andamento; saindo"; exit 0; }
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+
+log "início"
+
+# --- 1. marketplace -----------------------------------------------------------
+if ! saida="$("$CLAUDE" plugin marketplace update onebeat --json </dev/null 2>&1)"; then
+  n=$(( $(cat "$D/falhas" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$D/falhas"
+  log "marketplace update falhou ($n seguida(s)): $(echo "$saida" | tail -n1 | cut -c1-300)"
+  checagem "erro: marketplace update falhou ($n seguida(s))"
+  if [ "$n" -eq 2 ]; then
+    notificar "jaguar-plus: a checagem do marketplace falhou 2x seguidas (VPN/rede?)"
+    evento "plugin  checagem falhou 2x seguidas: claude plugin marketplace update onebeat (VPN/rede?); veja $D/log"
+    historico "marketplace falhou 2x seguidas"
+  fi
+  exit 2
+fi
+echo 0 > "$D/falhas"
+
+# --- 2. comparar ----------------------------------------------------------------
+antiga="$(versao_user)"
+[ -n "$antiga" ] || { log "plugin $PLUGIN não instalado no escopo user"; checagem "erro: plugin não instalado no escopo user"; exit 2; }
+nome_antigo="$(nome_em "$(path_user)")"
+nova="$(jq -r '.version // empty' "$MKT/.claude-plugin/plugin.json" 2>/dev/null || true)"
+[ -n "$nova" ] || { log "sem versão no plugin.json do marketplace ($MKT)"; checagem "erro: versão do marketplace ilegível"; exit 2; }
+
+if ! maior "$nova" "$antiga"; then
+  log "em dia: instalada $antiga, marketplace $nova"
+  checagem "em dia $antiga"
+  exit 0
+fi
+log "versão nova: $antiga -> $nova"
+
+# --- 3. atualizar: user primeiro; projetos só se o user foi ----------------------
+rodar_update user
+if [ "$RES" = ok ] && [ "$(versao_user)" = "$antiga" ]; then RES=erro; log "update user saiu 0 mas a versão não mudou"; fi
+if [ "$RES" != ok ]; then
+  if [ "$RES" = confirmar ]; then
+    motivo="pede confirmação de comando do marketplace: rode à mão claude plugin update $PLUGIN --scope user (sem aceitar às cegas)"
+    notificar "jaguar-plus $antiga → $nova: o update pede confirmação; rode à mão"
+  else
+    motivo="falhou: veja $D/log"
+    notificar "jaguar-plus $antiga → $nova: o update falhou; veja o log"
+  fi
+  evento "plugin  update $antiga -> $nova NÃO aplicado: $motivo"
+  historico "update $antiga -> $nova não aplicado ($RES)"
+  checagem "erro: update $antiga -> $nova $RES"
+  exit 2
+fi
+
+pendentes=""
+for p in $PROJETOS; do
+  dir="$RAIZ/$p"
+  if [ ! -d "$dir" ]; then log "projeto $p: pasta não existe, pulado"; continue; fi
+  if ! tem_projeto "$dir"; then log "projeto $p: sem instalação de projeto, pulado"; continue; fi
+  rodar_update project "$dir"
+  [ "$RES" = ok ] || pendentes="$pendentes $p($RES)"
+done
+
+instalada="$(versao_user)"
+nome_novo="$(nome_em "$(path_user)")"
+prefixo=""
+if [ -n "$nome_antigo" ] && [ -n "$nome_novo" ] && [ "$nome_antigo" != "$nome_novo" ]; then
+  prefixo="PREFIXO MUDOU: /$nome_antigo: -> /$nome_novo:"
+elif ! maior "$PLUGIN_INGLES_DESDE" "$instalada" && maior "$PLUGIN_INGLES_DESDE" "$antiga"; then
+  prefixo="COMANDOS MUDARAM (ADR 0019, $PLUGIN_INGLES_DESDE)"
+fi
+
+linha="plugin  atualizado $antiga -> $instalada (reiniciar sessões)"
+[ -z "$prefixo" ] || linha="$linha — $prefixo: reviva líderes e devs vivos (orq reviver)"
+[ -z "$pendentes" ] || linha="$linha — projetos NÃO atualizados:$pendentes"
+evento "$linha"
+recorte_changelog "$antiga" "$instalada" | sed 's/^/        /' >> "$EVENTOS"
+
+msg="jaguar-plus $antiga → $instalada: reinicie as sessões"
+[ -z "$prefixo" ] || msg="$msg (prefixo dos comandos mudou)"
+[ -z "$pendentes" ] || msg="$msg; projetos pendentes:$pendentes"
+notificar "$msg"
+historico "atualizado $antiga -> $instalada${prefixo:+ | $prefixo}${pendentes:+ | pendentes:$pendentes}"
+checagem "atualizado $antiga -> $instalada${prefixo:+ ($prefixo)}${pendentes:+ (pendentes:$pendentes)}"
+log "fim: $antiga -> $instalada${pendentes:+, pendentes:$pendentes}"
+[ -z "$pendentes" ] || exit 2
+exit 0
