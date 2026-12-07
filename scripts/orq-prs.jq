@@ -207,7 +207,7 @@ def analisar:
   as $dems
   | [$dems[].prs[] | select(.falhou | not)] as $todos
   | ($todos | unique_by([.owner, .repo, .number])) as $unicos
-  | { geradoEm: $in.agora, desde: $desde, demandas: $dems,
+  | { geradoEm: $in.agora, desde: $desde, demandas: $dems, extras: ($in.extras // {}),
       resumo: { demandas: ($dems | length), prs: ($unicos | length),
                 merjados: ([$unicos[] | select(.state == "MERGED")] | length),
                 prontos: ([$dems[].repos[].prontos[] | rotulo] | unique | length),

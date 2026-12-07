@@ -202,6 +202,33 @@ for tentativa in 1 2; do
   done
 done
 
+# --- PRs que a fila mostra e o arquivo `prs` não lista (só no quadro) -----------
+# Ex.: rodada de STG aberta por outra pessoa na nossa branch. O item da fila casou pelo outro PR do
+# par; deste só se busca url e autor do GitHub, para o link e o ⚠ de PR de outra pessoa.
+echo '{}' > "$T/extras.json"
+if [ -n "$quadro" ]; then
+  jq -c --slurpfile f "$T/fila.json" '
+    ($f[0].repos // {}) as $fr
+    | [ .[] | .slug as $s | .refs as $refs
+        | ($refs | map(.repo) | unique[]) as $r
+        | ([$refs[] | select(.repo == $r)][0].owner) as $o
+        | ($fr[$r].itens // [])[]
+        | select([.hml, .prod, .review] | map(select(. != null)) | any(. as $x | $refs | any(.repo == $r and .number == $x)))
+        | (.hml, .prod) | select(. != null) | . as $n
+        | select($refs | any(.repo == $r and .number == $n) | not)
+        | {slug: $s, owner: $o, repo: $r, number: $n} ] | unique' "$T/demandas.json" > "$T/extras.lista" 2>/dev/null || echo '[]' > "$T/extras.lista"
+  for r in $(jq -r '[.[] | "\(.owner)/\(.repo)"] | unique[]' "$T/extras.lista"); do
+    nums="$(jq -r --arg r "$r" '[.[] | select("\(.owner)/\(.repo)" == $r) | .number] | unique[]' "$T/extras.lista")"
+    # shellcheck disable=SC2086
+    parte="$(gql "$(consulta "${r%%/*}" "${r##*/}" 'number url author{login}' $nums)" 2>/dev/null)" || continue
+    jq -c --arg r "${r##*/}" --argjson d "$(echo "$parte" | jq -c '.data.r')" --slurpfile l "$T/extras.lista" '
+      reduce ($l[0][] | select(.repo == $r)) as $x (.;
+        ($d["p\($x.number)"] // null) as $p
+        | if $p == null then . else .[$x.slug] += [{repo: $r, number: $x.number, url: $p.url, autor: ($p.author.login // null), extra: true}] end)' \
+      "$T/extras.json" > "$T/x" && mv "$T/x" "$T/extras.json"
+  done
+fi
+
 # --- topologia (checkout local) ---------------------------------------------
 
 echo '{}' > "$T/topo.json"
@@ -221,8 +248,8 @@ done
 [ -f "$CACHE" ] && jq -e . "$CACHE" >/dev/null 2>&1 && cp "$CACHE" "$T/cache.json" || echo null > "$T/cache.json"
 jq -n --slurpfile dem "$T/demandas.json" --slurpfile dados "$T/dados.json" --slurpfile falhas "$T/falhas.json" \
   --slurpfile topo "$T/topo.json" --slurpfile cache "$T/cache.json" --argjson agora "$(date +%s)" \
-  --slurpfile fila "$T/fila.json" \
-  '{agora: $agora, demandas: $dem[0], dados: $dados[0], falhas: $falhas[0], topo: $topo[0], cache: $cache[0], fila: $fila[0]}' > "$T/entrada.json"
+  --slurpfile fila "$T/fila.json" --slurpfile extras "$T/extras.json" \
+  '{agora: $agora, demandas: $dem[0], dados: $dados[0], falhas: $falhas[0], topo: $topo[0], cache: $cache[0], fila: $fila[0], extras: $extras[0]}' > "$T/entrada.json"
 
 jq -L "$AQUI" 'include "orq-prs"; analisar' "$T/entrada.json" > "$T/analise.json"
 if [ -n "$json" ]; then cat "$T/analise.json"; exit 0; fi

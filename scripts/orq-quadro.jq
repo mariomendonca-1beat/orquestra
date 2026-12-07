@@ -71,7 +71,7 @@ def itens_fila($cfg; $d; $r; $apr; $todas):
            espera: $rs, esperaDe: $donos, rot: $rot,
            recado: (if $interna or ($donos | length) > 0 then null else "Destravar a Espera de \($rot)" end)}
       elif $it.state == "2" and $it.prod == null and ($anot | soHML) then
-        {repo: $r.repo, pr: $n, rank: RANK["4a"], state: "4a", pessoa: ($pr.revisa // "?"),
+        {repo: $r.repo, pr: $n, rank: RANK["4a"], state: "4a", pessoa: ($pr.revisa // "?"), soHML: true,
          texto: "review \($rot)", recado: "Review \($rot), só HML por desenho",
          info: (($anot | gsub("^\\(|\\)$"; "") | sub("^s[óo] HML[;,:]? *"; ""; "i")) as $t
                 | "só HML por desenho\(if $t == "" then "" else " (\($t))" end): par incompleto esperado"),
@@ -179,15 +179,20 @@ def demanda($cfg; $loc; $apr; $agora; $todas):
   # STG posterior antes do anterior = ℹ (normal). Com a fila, a Espera declarada já cobre o caso.
   | [ range(0; $repos | length) as $i | $repos[$i]
       | . as $cur
-      | ([$repos[:$i][] | select(.rank < RANK["7c"] and (.falha | not))] | first // null) as $ant
+      # repo anterior que ainda não chegou a PRD; um repo só com PR só HML por desenho não segura ninguém
+      | ([$repos[:$i][] | select(.rank < RANK["7c"] and (.falha | not)
+                                 and ((.itens | length) > 0 and all(.itens[]; .soHML == true) | not))] | first // null) as $ant
       | .itens |= map(
           if $ant == null or .espera != null then .
           elif .acao == "publicar_prod" then .nivel = "alerta" | .texto += " (só depois do \($ant.repo | nome_repo($cfg)) aplicado em PRD)"
           elif .acao == "publicar_hml" and $ant.rank < RANK["6"] then .info = "STG do \($cur.repo | nome_repo($cfg)) pode entrar antes do \($ant.repo | nome_repo($cfg))"
           else . end)
       | .infos = ([.itens[].info | select(. != null)] + .infos | unique) ] as $repos
-  | ($repos | map(.rank) | min // null) as $rk
-  | ([$repos[] | select(.rank == $rk)] | first // null) as $menos
+  # o Estado é o do repo menos avançado, sem contar repo só com PR só HML por desenho (quando há outro)
+  | ([$repos[] | select((.itens | length) > 0 and all(.itens[]; .soHML == true) | not)]
+     | if length > 0 then . else $repos end) as $contam
+  | ($contam | map(.rank) | min // null) as $rk
+  | ([$contam[] | select(.rank == $rk)] | first // null) as $menos
   | ( if ($d.prs | length) == 0 then (FASES[$d.fase] // $d.fase)
       elif $rk == RANK.fechado then SITUACAO.fechado
       elif $menos.state != null then (SITUACAO[$menos.state] // ([$menos.itens[] | .state] | first) // "Em andamento")
@@ -220,7 +225,8 @@ def demanda($cfg; $loc; $apr; $agora; $todas):
         ( [ $itens[] | select(.nivel == "alerta" and .texto != null) | linha_item ]
         + [ $repos[] | [ .itens[] | select(.nivel != "alerta" and .texto != null) ] | sort_by(.pessoa // "")
             | linhas_juntas | select(length > 0) | join(" · ") ] | join(" → ") ) as $p
-        | ( [ $repos[].infos[] | "ℹ \(.)" ] | unique | join(" · ") ) as $i
+        # a idade da fila já está no título: o "cache velho" sem falha não se repete em cada linha
+        | ( [ $repos[].infos[] | select(test("^fila de [0-9]+ min atrás: cache velho$") | not) | "ℹ \(.)" ] | unique | join(" · ") ) as $i
         | ( if $p == "" and $fechado then "Pode fechar (`orq fechar \($d.slug)`)"
             elif $p == "" and ($d.prs | length) == 0 then ($itens | map(linha_item) | join(" · "))
             else $p end ) as $p
@@ -237,7 +243,8 @@ def celula_md: gsub("\\|"; "\\|") | gsub("\n"; " ");
 def quadro($cfg; $loc; $apr; $opts):
   . as $a
   | $a.geradoEm as $agora
-  | [ $a.demandas[] | demanda($cfg; $loc; $apr; $agora; $a.demandas) ] as $ds
+  # os PRs que a fila mostra e o arquivo `prs` não lista entram só para link e autor
+  | [ $a.demandas[] | .prs += ($a.extras[.slug] // []) | demanda($cfg; $loc; $apr; $agora; $a.demandas) ] as $ds
   | ($ds | sort_by([.grupo, -(.rank), -(.mudou)])) as $ds
   | ([$ds[] | .itens[] | select(.texto != null and .pessoa != null and .pessoa != $cfg.voce and .pessoa != $cfg.lider and .pessoa != "?")]) as $pend
   | ([$ds[].itens[] | select(.espera != null) | . as $e | .espera[] | {repo, n, rot: $e.rot}]) as $segura

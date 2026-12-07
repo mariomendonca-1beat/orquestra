@@ -28,6 +28,8 @@ def resumo($repo; $itens): {viewer: "mariomendonca-1beat", repo: "onebeatco/\($r
     (it("segue"; 360; 361; "6b"; "validado em homolog, aguardando liberação de produção"; "publicar_prod"; "avisar o revisor para merjar o PR de PROD"; "revisor")
       | .espera = {em_espera: true, segura: 0, ambiente: "PROD", raizes: [{tipo: "demanda", repo: "onebeatco/jaguar-beta", numero: 311}],
                    cobranca: {papel: "revisor", login: null}}),
+    # PRD do beta numa demanda cujo plus-front é só HML por desenho (q-revert): nada a esperar
+    it("revert-b"; 370; 371; "6b"; "validado em homolog, aguardando liberação de produção"; "publicar_prod"; "avisar o revisor para merjar o PR de PROD"; "revisor"),
     (it("desat2"; 340; 341; "5"; "revisado e aprovado, aguardando o revisor merjar o PR de HML"; "publicar_hml"; "aguardar o merge do PR de HML pelo revisor"; "revisor") | .warnings = ["aprovado_desatualizado"])
   ]),
   "jaguar-plus-frontend": resumo("jaguar-plus-frontend"; [

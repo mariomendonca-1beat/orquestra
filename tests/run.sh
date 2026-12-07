@@ -437,8 +437,9 @@ demq q-front pr-aberto "$F/400 (só HML)" "$F/401" "$F/405" "$F/402" "$F/406" "$
 demq q-spec spec-pronto
 demq q-impl implementando
 demq q-feita concluida "$P/230"
-demq q-alheio pr-aberto "$B/350" "$B/351"
+demq q-alheio pr-aberto "$B/351"   # o #350 (STG, do Igor) não está no arquivo: vem da fila
 demq q-segue pr-aberto "$B/360" "$B/361"
+demq q-revert pr-aberto "$F/400 (só HML; revert)" "$B/370" "$B/371"
 printf '## O que é\nx\n\n## O que foi feito\nTela pronta.\n\n## Onde está\nEm STG; falta o merge do PRD pelo Guilherme.\n' > "$EQ/q-val/resumo.md"
 printf '## O que é\nx\n\n## O que foi feito\nBanco pronto. O deploy de PRD é do Igor.\n' > "$EQ/q-dep/resumo.md"
 echo "https://masteringflow.co/engineering/qa?plan=QA-56" > "$EQ/q-dep/card"
@@ -492,6 +493,9 @@ nao_l "PR de outra pessoa: nunca 'Você: self-review'" q-alheio "**Você:**"
 tem_l "Espera de outra demanda: nomeia a dona" q-segue "⏸ em Espera da q-val (beta #311) (PROD)"
 tem_l "Espera de outra demanda: ninguém age nesta linha" q-segue "| não — espera q-val |"
 nao_l "Espera de outra demanda: sem ⚠" q-segue "⚠"
+tem_l "só HML por desenho não segura o PRD de outro repo" q-revert "**Guilherme:** merjar beta #371 (PRD)"
+nao_l "só HML por desenho: sem 'só depois do'" q-revert "só depois do"
+tem_l "só HML por desenho não puxa o Estado" q-revert "| ✅ Validado pelo CS |"
 tem "padrão: sem recados" "**Resumão**"
 nao "padrão: recados só com --recados" "**Recados prontos**"
 nao "padrão: decisões só com --recados" "**Decisões pendentes suas**"
@@ -520,6 +524,7 @@ rm -f "$STUB_DIR/fila-calls"
 out="$(ORQ_FILA_TTL_MIN=0 quadro --rapido 2>&1)"
 [ ! -s "$STUB_DIR/fila-calls" ] && ok "--rapido não roda a fila" || nok "--rapido rodou a fila"
 tem_l "--rapido usa o cache" q-prio "⏸ em Espera do plus #200"
+nao "cache velho sem falha: só no título, não na linha" "min atrás: cache velho"
 out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" fila 2>&1)"; tem "orq fila mostra a idade" "jaguar-plus: cache de 0 min"
 
 echo "quadro: vocabulário do plugin 0.48.0"
