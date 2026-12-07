@@ -48,3 +48,19 @@ Como funciona:
 - **Causa:** o mapeamento estado→pessoa do orq-quadro.jq lê o vocabulário antigo, e ninguém comparou o quadro antes e depois da atualização.
 - **Regra proposta:** antes de atualizar o plugin, guardar o quadro; depois, rodar de novo e comparar. O quadro lê os dois vocabulários até a 0.49.0.
 - **Status:** leitura dos dois vocabulários aprovada (aplicada em `scripts/orq-prs.jq`, `item_fila_pt`, demanda quadro-v2); "guardar e comparar o quadro antes e depois de atualizar o plugin" continua proposta
+
+## L6 — o card puxado do kanban veio sem comentários, Mystery Analysis e PRs ligados
+
+- **Data:** 07/12/2026 · **Demanda:** puxar 5 cards do kanban (sazonal-datas, catalog-repl-saz e outras)
+- **O que houve:** os briefs saíram só com a descrição do card. Faltou o comentário do Basílio no #6419 ("não podemos ter alerta de espelho"), a Mystery Analysis MYS-73 do Igor sobre o mesmo card, e o par em rascunho do Igor (beta #1022/#1023) para o #6418. Os líderes escreveram specs propondo coisas já descartadas ou já começadas.
+- **Causa:** a leitura do card pela API usou o campo errado dos comentários (`content`/`body`; o certo é `message`), não abriu a seção "Mystery Analysis" do card e não procurou PRs pelo número do card.
+- **Regra proposta:** ao puxar um card, o brief leva: descrição, comentários (`/api/tasks/<id>/comments`, campo `message`), anexos (pelo menos os nomes e o sprint-prep-report), a Mystery Analysis ligada (se houver) e a busca `gh pr list --search "<nº do card>"` nos 3 repos.
+- **Status:** proposta
+
+## L7 — o branch-open no checkout principal trocou a branch do usuário
+
+- **Data:** 07/12/2026 · **Demanda:** loc-export-awlab
+- **O que houve:** o script do `/jp:branch-open` trocou a branch do checkout principal do jaguar-plus-frontend (estava em `feat/catalog-management-coluna-tag`) ao cortar a branch da demanda. Sem mudanças pendentes, o líder devolveu o checkout à branch original e criou a worktree.
+- **Causa:** o branch-open corta a branch no repositório atual; rodado a partir do checkout principal, ele mexe no que o usuário tem aberto.
+- **Regra proposta:** o líder/dev roda o branch-open (ou `git worktree add -b`) a partir da worktree da demanda, nunca no checkout principal; antes, conferir `git branch --show-current` do checkout principal e confirmar que nada mudou depois.
+- **Status:** proposta
