@@ -562,6 +562,16 @@ env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado - >/dev/nul
 [ ! -e "$EQ/q-fechado/nota" ] && ok "apaga" || nok "nota não apagada"
 deve_falhar "nota sem texto" "uso" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado
 
+echo "card"
+oc() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card "$@" 2>&1; }
+out="$(oc q-val)"; tem "sem card" "q-val: sem card"
+out="$(oc q-val https://masteringflow.co/kanban?task=43ee91a4-8639-4aca-bc10-683edbadfd30)"; tem "grava kanban" "card gravado"
+igual "mostra" "$(oc q-val)" "https://masteringflow.co/kanban?task=43ee91a4-8639-4aca-bc10-683edbadfd30"
+out="$(oc q-desat https://masteringflow.co/engineering/qa?plan=QA-56)"; tem "grava QA plan" "card gravado"
+deve_falhar "recusa url de fora" "fora do masteringflow" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card q-val https://example.com/x
+deve_falhar "recusa demanda inexistente" "não existe" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card nao-tem https://masteringflow.co/engineering/qa?plan=QA-1
+out="$(oc q-desat -)"; tem "apaga" "card apagado"; [ ! -e "$EQ/q-desat/card" ] && ok "arquivo apagado" || nok "card não apagado"
+
 echo "github no esperar"
 ogh() { env ORQ_ESTADO="$EQ" ORQ_RAIZ="$ORQ_RAIZ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
   GH_FIXTURES="$FX2" "$@" "$AQUI/../scripts/orq-github"; }

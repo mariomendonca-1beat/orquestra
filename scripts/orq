@@ -449,6 +449,21 @@ cmd_nota() {
   else printf '%s\n' "$(echo "$texto" | tr '\n' ' ' | sed 's/ *$//')" > "$d/nota"; echo "$slug: nota gravada"; fi
 }
 
+# o card da demanda no masteringflow (kanban) ou, sem card, o QA plan; o quadro põe o link no slug
+CARD_RE='^https://(www\.)?masteringflow\.co/(kanban\?task=[A-Za-z0-9-]+|engineering/qa\?plan=QA-[0-9]+)$'
+cmd_card() {
+  [ $# -ge 1 ] || die "uso: orq card <slug> [<url> | -]  (url: masteringflow.co/kanban?task=… ou …/engineering/qa?plan=QA-NN)"
+  local slug="$1" url="${2:-}" d
+  exigir_demanda "$slug"; d="$(dir_demanda "$slug")"
+  if [ -z "$url" ]; then
+    if [ -s "$d/card" ]; then cat "$d/card"; else echo "$slug: sem card"; fi
+  elif [ "$url" = - ]; then rm -f "$d/card"; echo "$slug: card apagado"
+  else
+    echo "$url" | grep -Eq "$CARD_RE" || die "url fora do masteringflow: use .../kanban?task=<id> ou .../engineering/qa?plan=QA-NN"
+    printf '%s\n' "$url" > "$d/card"; echo "$slug: card gravado"
+  fi
+}
+
 cmd_reviver() {
   [ $# -ge 1 ] || die "uso: orq reviver <slug> [repo]"
   local slug="$1" repo="${2:-}" d nome pane ws prompt cwd papel r
@@ -659,6 +674,7 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
                                       --rapido usa o cache mesmo velho; --sem-fila: só heurística
   orq fila [--atualizar] [repo...]    idade do cache da fila do flow; --atualizar roda a fila
   orq nota <slug> "<texto>" | -       contexto que não está no GitHub, mostrado no quadro
+  orq card <slug> [<url> | -]          link do card do kanban (ou do QA plan) da demanda, no quadro
   orq esperar [slug] [--max seg]      bloqueia até um evento relevante (o global também acorda
                                       com eventos do GitHub nos PRs das demandas: linhas `github`)
   orq reviver <slug> [repo]           sobe de novo um agente morto
@@ -672,8 +688,8 @@ EOF
 
 main() {
   local sub="${1:-ajuda}"; shift || true
-  # `prs`, `painel`, `nota` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
-  case "$sub" in prs|painel|nota|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
+  # `prs`, `painel`, `nota`, `card` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
+  case "$sub" in prs|painel|nota|card|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
   command -v jq >/dev/null || die "precisa do jq"
   plugin_ler
   RAIZ="$(achar_raiz)"
@@ -687,7 +703,7 @@ main() {
     fila)
       if [ "${1:-}" = --atualizar ]; then shift; ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-fila" --atualizar "$@" >/dev/null || true; fi
       ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-fila" --idade "$@" ;;
-    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota) "cmd_$sub" "$@" ;;
+    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card) "cmd_$sub" "$@" ;;
     plugin-diario) cmd_plugin_diario "$@" ;;
     ajuda|-h|--help) ajuda ;;
     *) die "comando desconhecido '$sub' (orq ajuda)" ;;
