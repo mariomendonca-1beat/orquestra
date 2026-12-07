@@ -22,6 +22,12 @@ def resumo($repo; $itens): {viewer: "mariomendonca-1beat", repo: "onebeatco/\($r
     it("val-b"; 310; 311; "6b"; "validado em homolog, aguardando liberação de produção"; "publicar_prod"; "avisar o revisor para merjar o PR de PROD"; "revisor"),
     (it("stg-b"; 320; 321; "5"; "revisado e aprovado, aguardando o revisor merjar o PR de HML"; "publicar_hml"; "aguardar o merge do PR de HML pelo revisor"; "revisor") | .rotulo = "aprovado"),
     (it("desat"; 330; 331; "5"; "revisado e aprovado, aguardando o revisor merjar o PR de HML"; "publicar_hml"; "aguardar o merge do PR de HML pelo revisor"; "revisor") | .warnings = ["aprovado_desatualizado"]),
+    # PR de STG aberto por outra pessoa (GitHub: Igor) na nossa branch: a fila diz autor = nós
+    it("alheio"; 350; 351; "3"; "par aberto, self-review pendente"; "self_review"; "pr-self-review"; "autor"),
+    # PRD em Espera de um PR de outra demanda em voo (q-val, beta #311)
+    (it("segue"; 360; 361; "6b"; "validado em homolog, aguardando liberação de produção"; "publicar_prod"; "avisar o revisor para merjar o PR de PROD"; "revisor")
+      | .espera = {em_espera: true, segura: 0, ambiente: "PROD", raizes: [{tipo: "demanda", repo: "onebeatco/jaguar-beta", numero: 311}],
+                   cobranca: {papel: "revisor", login: null}}),
     (it("desat2"; 340; 341; "5"; "revisado e aprovado, aguardando o revisor merjar o PR de HML"; "publicar_hml"; "aguardar o merge do PR de HML pelo revisor"; "revisor") | .warnings = ["aprovado_desatualizado"])
   ]),
   "jaguar-plus-frontend": resumo("jaguar-plus-frontend"; [

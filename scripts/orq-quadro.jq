@@ -1,12 +1,15 @@
 # Lógica pura do quadro (`orq prs --quadro`): recebe a análise do orq-prs.jq (com a fila do flow
 # já cruzada em cada repo) e devolve o markdown do quadro. Uso:
-#   jq -r -L scripts 'include "orq-quadro"; quadro($cfg; $locais; $aprovacoes)' analise.json
+#   jq -r -L scripts 'include "orq-quadro"; quadro($cfg; $locais; $aprovacoes; $opts)' analise.json
 #   $cfg        — config/pessoas.json
-#   $locais     — {slug: {mudou, nota: {texto, em} | null}}
+#   $locais     — {slug: {mudou, nota: {texto, em} | null, card: url | null, resumo: texto | null}}
 #   $aprovacoes — {"repo#n": true|false}: aprovado_desatualizado só por merge da base (patch-id igual)
+#   $opts       — {recados: bool}: os Recados prontos e as Decisões pendentes só saem com --recados
 #
-# Regras (spec prs-quadro v2): Situação = o repo menos avançado; Próximo = um item por repo na
-# ordem de merge; ⚠ só para risco de quebrar PRD, ℹ para o resto; recados por pessoa; decisões.
+# Regras (spec quadro-v2): uma tabela Demanda | Estado no fluxo | Com você? | O que fazer / quem, com
+# links do card e dos PRs; Estado = o repo menos avançado; um item por repo na ordem de merge; ⚠ para
+# risco de quebrar PRD e para PR de outra pessoa em que o flow aponta você; ℹ para o resto; nota curta;
+# ordem com você → esperando outros → em PRD; resumão do resumo.md no fim.
 
 # o prefixo e a língua do plugin instalado (scripts/orq-plugin.sh, exportados por quem chama o jq)
 def jp: env.ORQ_JP_PREFIXO // "jp";
@@ -25,6 +28,7 @@ def FASES: {"nova": "Nova", "investigando": "Investigando", "spec-pronto": "Spec
 
 def nome_repo($cfg): . as $r | ($cfg.repos[$r].curto // $r);
 def pessoa_login($cfg): . as $l | ($cfg.logins[$l] // "@\($l)");
+def eu($cfg): [$cfg.logins // {} | to_entries[] | select(.value == $cfg.voce) | .key] | first // null;
 
 # "plus-front (bull) #496": a área só quando o repo declara `areas` e o PR não toca todas (nem veio truncado)
 def rot_pr($cfg; $prs; $repo; $n):
@@ -33,13 +37,14 @@ def rot_pr($cfg; $prs; $repo; $n):
   | ( if $areas == null or $p == null or (($p.arquivosTotal // 0) > ($p.arquivos // [] | length)) then ""
       else ([$areas | to_entries[] | .key as $k | select(any($p.arquivos[]?; startswith($k))) | .value]) as $a
            | if ($a | length) == 0 or ($a | length) == ($areas | length) then "" else " (\($a | join("+")))" end end ) as $area
-  | "\($repo | nome_repo($cfg))\($area) #\($n)";
+  | "\($repo | nome_repo($cfg))\($area) #\($n)" as $t
+  | if ($p.url // null) != null then "[\($t)](\($p.url))" else $t end;
 
 def eh_comando: test("^(/|pr-|flow |orq )");
 def soHML: test("(?i)\\(\\s*(só HML|so HML|revert)");
 
 # um item do Próximo: {repo, pr, pessoa, texto, nivel: "alerta"|"normal"|"info", rank, decisao, segura, fase}
-def itens_fila($cfg; $d; $r; $apr):
+def itens_fila($cfg; $d; $r; $apr; $todas):
   [ $r.fila[] as $it
     | (if $it.acao == "publicar_prod" or ($it.state | IN("6b", "6p", "7b", "7c", "8")) then ($it.prod // $it.hml)
        else ($it.hml // $it.prod) end) as $n
@@ -49,16 +54,22 @@ def itens_fila($cfg; $d; $r; $apr):
     | (if ($it.comando // "") | eh_comando then " (`\($it.comando)`)" else "" end) as $cmd
     | if $it.espera.em_espera == true then
         ($it.espera.raizes // []) as $raizes
-        | ([$raizes[] | select(.numero) | {repo: (.repo // "" | split("/") | last), n: .numero}]) as $rs
+        | ([$raizes[] | select(.numero) | {repo: (.repo // "" | split("/") | last), n: .numero}
+            | . as $x | . + {dono: (if any($d.prs[]; .repo == $x.repo and .number == $x.n) then null
+                                     else ([$todas[] | select(.slug != $d.slug and any(.prs[]; .repo == $x.repo and .number == $x.n))] | first // null) end)}]) as $rs
         | ([$rs[] | select(. as $x | any($d.prs[]; .repo == $x.repo and .number == $x.n))] | length > 0) as $interna
+        | ([$rs[] | select(.dono != null) | .dono.slug] | unique) as $donos
         | (($it.espera.ambiente // "") | ascii_upcase | test("PRO")) as $prod
+        | ([$rs[] | if .dono != null then "da \(.dono.slug) (\(rot_pr($cfg; .dono.prs; .repo; .n)))"
+                    else "do \(rot_pr($cfg; $d.prs; .repo; .n))" end] | join(", ")) as $de
         | {repo: $r.repo, pr: $n, rank: ($it.state | RANK[.] // 2), state: $it.state,
-           pessoa: (if $interna then null
+           pessoa: (if $interna or ($donos | length) > 0 then null
                     elif $it.espera.cobranca.papel == "autor" then ($it.espera.cobranca.login // "" | pessoa_login($cfg))
                     else ($pr.revisa // "?") end),
-           texto: "\($rot) \($it.rotulo // $it.label), ⏸ em Espera do \([$rs[] | rot_pr($cfg; $d.prs; .repo; .n)] | join(", ") | if . == "" then "dependência sem PR" else . end)\(if $prod then " (PROD)" else " (HML)" end)",
-           nivel: (if $prod then "alerta" else "normal" end), decisao: (($rs | length) == 0),
-           espera: $rs, rot: $rot, recado: (if $interna then null else "Destravar a Espera de \($rot)" end)}
+           texto: "\($rot) \($it.rotulo // $it.label), ⏸ em Espera \(if $de == "" then "de dependência sem PR" else $de end)\(if $prod then " (PROD)" else " (HML)" end)",
+           nivel: (if $prod and ($donos | length) == 0 then "alerta" else "normal" end), decisao: (($rs | length) == 0),
+           espera: $rs, esperaDe: $donos, rot: $rot,
+           recado: (if $interna or ($donos | length) > 0 then null else "Destravar a Espera de \($rot)" end)}
       elif $it.state == "2" and $it.prod == null and ($anot | soHML) then
         {repo: $r.repo, pr: $n, rank: RANK["4a"], state: "4a", pessoa: ($pr.revisa // "?"),
          texto: "review \($rot)", recado: "Review \($rot), só HML por desenho",
@@ -75,11 +86,20 @@ def itens_fila($cfg; $d; $r; $apr):
           elif $it.acao == "validar" then {p: $cfg.validacao, a: "validar \($rot) em HML\($cmd)"}
           elif $it.acao == "tratar_rodada" then {p: $cfg.voce, a: "tratar a rodada do \($rot)\($cmd)"}
           else {p: $cfg.voce, a: "\($it.label) — \($rot)\($cmd)"} end ) as $q
-        | {repo: $r.repo, pr: $n, rank: ($it.state | RANK[.] // 2), state: $it.state, pessoa: $q.p, texto: $q.a,
+        # PR aberto por outra pessoa (o autor do GitHub, não o da fila) em que o flow aponta você: ⚠, não "faça"
+        | ([$d.prs[] | select(.repo == $r.repo and .number == $n) | .autor] | first // null) as $autorGh
+        | if $q.p == $cfg.voce and $autorGh != null and eu($cfg) != null and $autorGh != eu($cfg) then
+            ($autorGh | pessoa_login($cfg)) as $dono
+            | {repo: $r.repo, pr: $n, rank: ($it.state | RANK[.] // 2), state: $it.state, pessoa: null, alheio: $dono,
+               texto: "\($rot), PR de \($dono): o flow aponta \($it.rotulo // $it.label) para você — combinar com \($dono)",
+               nivel: "alerta", decisao: false, acao: $it.acao, info: null}
+          else
+        {repo: $r.repo, pr: $n, rank: ($it.state | RANK[.] // 2), state: $it.state, pessoa: $q.p, texto: $q.a,
            nivel: (if ($it.state | IN("7b", "ORDEM_QUEBRADA")) or $it.alerta == true then "alerta" else "normal" end),
            decisao: ($it.state == "ORDEM_QUEBRADA"),
            acao: $it.acao,
            info: (if $apr["\($r.repo)#\($n)"] == true then "aprovação do \($rot) vale: a head só trouxe merge da base" else null end)}
+          end
       end ];
 
 # fallback: o passo da heurística do orq-prs, com a pessoa por palavra-chave
@@ -110,7 +130,28 @@ def linhas_juntas: reduce .[] as $x ([]; if length > 0 and .[-1].pessoa == $x.pe
     then .[-1].textos += [$x.texto] else . + [{pessoa: $x.pessoa, textos: [$x.texto]}] end)
   | map((if .pessoa then "**\(.pessoa):** " else "" end) + (.textos | join(" · ")));
 
-def demanda($cfg; $loc; $apr; $agora):
+
+# a nota do `orq nota` em uma linha curta: "📝 dd/mm <texto>" (a data do prefixo "dd/mm:" quando há,
+# senão a do arquivo), cortada em ~90 caracteres; "(antiga)" quando algo mudou depois dela
+def NOTA_MAX: 90;
+def corta($n): if length > $n then (.[:$n] | sub(" +[^ ]*$"; "")) + "…" else . end;
+def nota_curta($nota; $ultMud):
+  ($nota.texto | capture("^(?<d>[0-9]{2}/[0-9]{2})[:.]? *(?<t>.*)$") // {d: ($nota.em | diames), t: $nota.texto}) as $c
+  | "📝 \($c.d) \($c.t | corta(NOTA_MAX))\(if $ultMud > $nota.em then " (antiga)" else "" end)";
+
+# a linha do resumão a partir do resumo.md: "## Onde está" (1ª linha) ou a última frase de "## O que foi feito"
+def secao($t): [splits("\n## ")] | map(select(test("^(## )?" + $t + " *\n"; "i"))) | first // null
+  | if . == null then null else sub("^(## )?[^\n]*\n"; "") | gsub("\n"; " ") | gsub("  +"; " ") | gsub("^ +| +$"; "") end;
+def RESUMO_MAX: 200;
+def linha_resumo:
+  if . == null then null
+  else (secao("Onde está")) as $o
+    | (if ($o // "") != "" then $o
+       else (secao("O que foi feito") // "") | [splits("(?<=[.!?]) +")] | map(select(length > 0)) | last // null end)
+    | if . == null then null else corta(RESUMO_MAX) end
+  end;
+
+def demanda($cfg; $loc; $apr; $agora; $todas):
   . as $d
   | ($loc[$d.slug] // {}) as $l
   | ($cfg.ordemMerge // []) as $ordem
@@ -124,7 +165,7 @@ def demanda($cfg; $loc; $apr; $agora):
              | if .tipo == "conflito" and .pr.papel != "PRD" then {info: "\($rot) (STG) em conflito"}
                else {repo: $r.repo, pr: $al.pr.number, rank: 99, pessoa: $cfg.voce, nivel: "alerta", decisao: true,
                      texto: (if .tipo == "conflito" then "resolver o conflito do \($rot) (PRD)" else "\($rot): \(.msg)" end)} end ]) as $extra
-          | ((itens_fila($cfg; $d; $r; $apr)) + [$extra[] | select(.texto)]) as $its
+          | ((itens_fila($cfg; $d; $r; $apr; $todas)) + [$extra[] | select(.texto)]) as $its
           | ($its + [$extra[] | select(.texto | not)]) as $its
           | {repo: $r.repo, rank: ([$its[].rank] | min // RANK.fechado), state: ([$its[] | {rank, state}] | min_by(.rank) | .state // null),
              itens: $its, infos: ([$its[].info | select(. != null)] + (if $r.filaMotivo then [$r.filaMotivo] else [] end))}
@@ -159,29 +200,45 @@ def demanda($cfg; $loc; $apr; $agora):
       else $itens end ) as $itens
   | ($l.nota // null) as $nota
   | ([$d.prs[] | (.mergedAt // 0), (.eventos[]?.at // 0)] + [$l.mudou // 0] | max) as $ultMud
+  | (($d.prs | length) > 0 and $rk == RANK.fechado) as $fechado
+  | (($nota.texto // "") | test("^decis[aã]o:"; "i")) as $notaDecisao
+  | ([$itens[] | select(.texto != null and .pessoa == $cfg.voce)] | length > 0 or $notaDecisao) as $sim
+  | ([$itens[] | select(.alheio != null)] | length > 0) as $ver
+  | ([$itens[] | select(.texto != null and .pessoa != null and .pessoa != $cfg.voce) | .pessoa]
+     | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end)) as $outros
+  | ([$itens[].esperaDe // [] | .[]] | unique) as $esperaDe
+  | ( if $sim then "✋ sim" elif $ver then "⚠ ver"
+      elif $fechado then "—"
+      elif ($outros | length) > 0 then "não — \($outros | join(", "))"
+      elif ($esperaDe | length) > 0 then "não — espera \($esperaDe | join(", "))"
+      else "não" end ) as $com
   | { slug: $d.slug, fase: $d.fase, rank: (if ($d.prs | length) == 0 then (if $d.fase == "spec-pronto" then -1 else -2 end) else $rk end),
-      mudou: ($ultMud // 0), situacao: $sit, itens: $itens,
+      grupo: (if $sim or $ver then 0 elif $fechado then 2 else 1 end),
+      mudou: ($ultMud // 0), situacao: $sit, itens: $itens, comVoce: $com, card: ($l.card // null),
+      resumo: ($l.resumo // null | linha_resumo),
       celula: (
         ( [ $itens[] | select(.nivel == "alerta" and .texto != null) | linha_item ]
         + [ $repos[] | [ .itens[] | select(.nivel != "alerta" and .texto != null) ] | sort_by(.pessoa // "")
             | linhas_juntas | select(length > 0) | join(" · ") ] | join(" → ") ) as $p
         | ( [ $repos[].infos[] | "ℹ \(.)" ] | unique | join(" · ") ) as $i
-        | ( if $p == "" and ($d.prs | length) > 0 and $rk == RANK.fechado then "Pode fechar (`orq fechar \($d.slug)`)"
+        | ( if $p == "" and $fechado then "Pode fechar (`orq fechar \($d.slug)`)"
             elif $p == "" and ($d.prs | length) == 0 then ($itens | map(linha_item) | join(" · "))
             else $p end ) as $p
-        | [$p, $i, (if $nota then "📝 *\($nota.texto)* (nota \($nota.em | diames))\(if $ultMud > $nota.em then " (antiga)" else "" end)" else "" end)]
+        | [$p, $i, (if $nota then nota_curta($nota; $ultMud) else "" end)]
         | map(select(. != "")) | join(" · ") ),
-      nota: $nota };
+      nota: $nota, notaDecisao: $notaDecisao };
 
 def mudanca_txt($cfg):
   gsub("@(?<l>[A-Za-z0-9_-]+)"; (.l | pessoa_login($cfg)))
   | gsub("(?<r>jaguar-[a-z-]+)#"; ((.r | nome_repo($cfg)) + " #"));
 
-def quadro($cfg; $loc; $apr):
+def celula_md: gsub("\\|"; "\\|") | gsub("\n"; " ");
+
+def quadro($cfg; $loc; $apr; $opts):
   . as $a
   | $a.geradoEm as $agora
-  | [ $a.demandas[] | demanda($cfg; $loc; $apr; $agora) ] as $ds
-  | ($ds | sort_by([-(.rank), -(.mudou)])) as $ds
+  | [ $a.demandas[] | demanda($cfg; $loc; $apr; $agora; $a.demandas) ] as $ds
+  | ($ds | sort_by([.grupo, -(.rank), -(.mudou)])) as $ds
   | ([$ds[] | .itens[] | select(.texto != null and .pessoa != null and .pessoa != $cfg.voce and .pessoa != $cfg.lider and .pessoa != "?")]) as $pend
   | ([$ds[].itens[] | select(.espera != null) | . as $e | .espera[] | {repo, n, rot: $e.rot}]) as $segura
   | ([$pend[].pessoa] | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end)) as $pessoas
@@ -197,12 +254,16 @@ def quadro($cfg; $loc; $apr):
     "",
     ( if ($ds | length) == 0 then "Nenhuma demanda em voo."
       else
-        "| # | Demanda | Situação | Próximo passo / quem |",
+        "| Demanda | Estado no fluxo | Com você? | O que fazer / quem |",
         "|---|---|---|---|",
-        ( range(0; $ds | length) as $i | $ds[$i] | "| \($i + 1) | **\(.slug)** | \(.situacao) | \(.celula) |" )
+        ( $ds[] | "| \(if .card then "[\(.slug)](\(.card))" else .slug end) | \(.situacao) | \(.comVoce) | \(.celula | celula_md) |" ),
+        "",
+        "**Resumão**",
+        "",
+        ( $ds[] | "- **\(.slug)** — \(.resumo // "(sem resumo.md)")" )
       end ),
     "",
-    ( if ($pessoas | length) > 0 then
+    ( if ($opts.recados // false) and ($pessoas | length) > 0 then
         "**Recados prontos**", "",
         ( $pessoas[] as $p
           | "- **\($p)**",
@@ -212,15 +273,17 @@ def quadro($cfg; $loc; $apr):
               | "  - \($t | (.[:1] | ascii_upcase) + .[1:]) (\($d.slug))\(if ($sg | length) > 0 then ": segura o \($sg | join(", "))" else "" end)" ) ),
         ""
       else empty end ),
-    "**Decisões pendentes suas**", "",
-    ( [ $ds[] as $d
-        | ( if $d.rank == -1 then "\($d.slug): spec pronto esperando aprovação." else empty end ),
-          ( $d.itens[] | select(.decisao == true and .pessoa == $cfg.voce and $d.rank != -1) | "\($d.slug): \(.texto)" ),
-          ( $d.itens[] | select(.decisao == true and .espera != null and (.espera | length) == 0) | "\($d.slug): \(.texto) — combinar com quem segura" ),
-          ( if ($d.nota.texto // "") | test("^decis[aã]o:"; "i") then "\($d.slug): \($d.nota.texto | sub("^decis[aã]o: *"; ""; "i"))" else empty end ) ]
-      | if length == 0 then "Nenhuma decisão pendente sua agora."
-        else to_entries[] | "\(.key + 1). \(.value)" end ),
-    "",
+    ( if ($opts.recados // false) then
+        "**Decisões pendentes suas**", "",
+        ( [ $ds[] as $d
+            | ( if $d.rank == -1 then "\($d.slug): spec pronto esperando aprovação." else empty end ),
+              ( $d.itens[] | select(.decisao == true and .pessoa == $cfg.voce and $d.rank != -1) | "\($d.slug): \(.texto)" ),
+              ( $d.itens[] | select(.decisao == true and .espera != null and (.espera | length) == 0) | "\($d.slug): \(.texto) — combinar com quem segura" ),
+              ( if $d.notaDecisao then "\($d.slug): \($d.nota.texto | sub("^decis[aã]o: *"; ""; "i"))" else empty end ) ]
+          | if length == 0 then "Nenhuma decisão pendente sua agora."
+            else to_entries[] | "\(.key + 1). \(.value)" end ),
+        ""
+      else empty end ),
     ( [ $a.demandas[].repos[].filaAvisos[]? ] | unique[] | "ℹ \(.)" ),
     ( if $heur then "_ℹ marca passo vindo da heurística do orq (fila do flow indisponível); o resto vem da fila do `/\(jp):flow`._"
-      else "_Situação e próximo passo vêm da fila do `/\(jp):flow`; pessoas em `config/pessoas.json`._" end );
+      else "_Situação e próximo passo vêm da fila do `/\(jp):flow`; pessoas em `config/pessoas.json`; recados e decisões com `--recados`._" end );

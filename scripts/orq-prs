@@ -90,8 +90,8 @@ aprovacoes() { # analise.json -> {"repo#n": true|false}
     done | jq -s 'add // {}'
 }
 
-USO="uso: orq prs [slug] [--todas] [--json] [--quadro] [--rapido] [--sem-fila]"
-slug=""; todas=""; json=""; quadro=""; rapido=""; semfila=""
+USO="uso: orq prs [slug] [--todas] [--json] [--quadro [--recados]] [--rapido] [--sem-fila]"
+slug=""; todas=""; json=""; quadro=""; rapido=""; semfila=""; recados=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --todas) todas=1 ;;
@@ -99,6 +99,7 @@ while [ $# -gt 0 ]; do
     --quadro) quadro=1 ;;
     --rapido) rapido=1 ;;
     --sem-fila) semfila=1 ;;
+    --recados) recados=true ;;
     -*) die "opção desconhecida '$1' ($USO)" ;;
     *) [ -z "$slug" ] || die "$USO"; slug="$1" ;;
   esac
@@ -226,19 +227,23 @@ jq -n --slurpfile dem "$T/demandas.json" --slurpfile dados "$T/dados.json" --slu
 jq -L "$AQUI" 'include "orq-prs"; analisar' "$T/entrada.json" > "$T/analise.json"
 if [ -n "$json" ]; then cat "$T/analise.json"; exit 0; fi
 if [ -n "$quadro" ]; then
-  # o que só existe nos arquivos da demanda: última mudança (historico) e a nota do `orq nota`
+  # o que só existe nos arquivos da demanda: última mudança (historico), a nota do `orq nota`,
+  # o card do `orq card` e o resumo.md do líder (o resumão)
   for s in $(jq -r '.[].slug' "$T/demandas.json"); do
     d="$ESTADO/$s"
     ult="$(tail -n1 "$d/historico" 2>/dev/null | cut -c1-19)"
     mud="$( [ -n "$ult" ] && date -j -f "%Y-%m-%d %H:%M:%S" "$ult" +%s 2>/dev/null || date -d "$ult" +%s 2>/dev/null || echo null)"
     nota=""; nota_em=null
     if [ -s "$d/nota" ]; then nota="$(head -n1 "$d/nota")"; nota_em="$(stat -f %m "$d/nota" 2>/dev/null || stat -c %Y "$d/nota")"; fi
-    jq -nc --arg s "$s" --argjson m "${mud:-null}" --arg n "$nota" --argjson ne "$nota_em" \
-      '{slug: $s, mudou: $m, nota: (if $n == "" then null else {texto: $n, em: $ne} end)}'
+    card="$(head -n1 "$d/card" 2>/dev/null || true)"
+    jq -nc --arg s "$s" --argjson m "${mud:-null}" --arg n "$nota" --argjson ne "$nota_em" --arg c "$card" \
+      --rawfile r "$( [ -f "$d/resumo.md" ] && echo "$d/resumo.md" || echo /dev/null)" --argjson tem "$( [ -f "$d/resumo.md" ] && echo true || echo false)" \
+      '{slug: $s, mudou: $m, nota: (if $n == "" then null else {texto: $n, em: $ne} end),
+        card: (if $c == "" then null else $c end), resumo: (if $tem then $r else null end)}'
   done | jq -s 'map({key: .slug, value: .}) | from_entries' > "$T/locais.json"
   aprovacoes "$T/analise.json" > "$T/aprovacao.json"
   jq -r -L "$AQUI" --slurpfile cfg "$CONFIG" --slurpfile loc "$T/locais.json" --slurpfile apr "$T/aprovacao.json" \
-    'include "orq-quadro"; quadro($cfg[0]; $loc[0]; $apr[0])' "$T/analise.json"
+    --argjson recados "$recados" 'include "orq-quadro"; quadro($cfg[0]; $loc[0]; $apr[0]; {recados: $recados})' "$T/analise.json"
 else
   jq -r -L "$AQUI" 'include "orq-prs"; markdown' "$T/analise.json"
 fi

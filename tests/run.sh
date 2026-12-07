@@ -437,6 +437,11 @@ demq q-front pr-aberto "$F/400 (só HML)" "$F/401" "$F/405" "$F/402" "$F/406" "$
 demq q-spec spec-pronto
 demq q-impl implementando
 demq q-feita concluida "$P/230"
+demq q-alheio pr-aberto "$B/350" "$B/351"
+demq q-segue pr-aberto "$B/360" "$B/361"
+printf '## O que é\nx\n\n## O que foi feito\nTela pronta.\n\n## Onde está\nEm STG; falta o merge do PRD pelo Guilherme.\n' > "$EQ/q-val/resumo.md"
+printf '## O que é\nx\n\n## O que foi feito\nBanco pronto. O deploy de PRD é do Igor.\n' > "$EQ/q-dep/resumo.md"
+echo "https://masteringflow.co/engineering/qa?plan=QA-56" > "$EQ/q-dep/card"
 
 quadro() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
   ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" FILA_FIXTURES="${FILA_FIX:-$FF}" ORQ_PLUGINS_JSON="$T/plugins.json" "$ORQ" prs --quadro "$@"; }
@@ -445,7 +450,8 @@ out="$(quadro 2>&1)" && ok "quadro roda fora do herdr" || nok "quadro: $out"
 [ -n "${QUADRO_DUMP:-}" ] && echo "$out" > "$QUADRO_DUMP"
 # snapshot: da tabela ao fim (o título e a linha de abertura têm hora); QUADRO_DUMP=arq regrava a referência
 igual "snapshot do quadro" "$(echo "$out" | sed 1,4d)" "$(cat "$AQUI/fixtures/quadro.esperado")"
-linha() { echo "$out" | grep -F -- "**$1**"; }
+# a linha da tabela da demanda, com os links [rótulo](url) reduzidos ao rótulo
+linha() { echo "$out" | grep -E -- "^\| \[?$1[] ]" | sed -E 's/\[([^]]+)\]\([^)]+\)/\1/g'; }
 tem_l() { linha "$2" | grep -qF -- "$3" && ok "$1" || nok "$1 — linha $2: $(linha "$2")"; }
 nao_l() { linha "$2" | grep -qF -- "$3" && nok "$1 — linha $2: $(linha "$2")" || ok "$1"; }
 igual "fila chamada uma vez por repo" "$(sort "$STUB_DIR/fila-calls" | awk '{print $1}' | tr '\n' ' ')" "jaguar-beta jaguar-plus jaguar-plus-frontend "
@@ -453,37 +459,54 @@ grep -q "plugin-user" "$STUB_DIR/fila-calls" && ! grep -q "plugin-proj" "$STUB_D
   && ok "usa o plugin do escopo de usuário, nunca o de projeto" || nok "caminho do plugin: $(cat "$STUB_DIR/fila-calls")"
 tem "título com a hora da fila" "· fila do flow de"
 tem "primeira execução" "Primeira consulta."
-tem "cabeçalho da tabela" "| # | Demanda | Situação | Próximo passo / quem |"
+tem "cabeçalho da tabela" "| Demanda | Estado no fluxo | Com você? | O que fazer / quem |"
+tem "PR como link curto" "[plus #200](https://github.com/o/r/pull/200)"
+tem "demanda com card é link" "| [q-dep](https://masteringflow.co/engineering/qa?plan=QA-56) |"
 tem_l "Espera: o beta não é 'merjar'" q-prio "beta #300 aprovado, ⏸ em Espera do plus #200 (HML)"
 tem_l "o plus que segura recebe o review" q-prio "**Igor:** review plus #200"
 nao_l "Espera não vira merjar" q-prio "merjar beta #300"
-tem "recado com o que segura" "Review plus #200 (q-prio): segura o beta #300"
 tem_l "PRD posterior antes do anterior em PRD é ⚠" q-val "⚠ **Guilherme:** merjar beta #311 (PRD) (só depois do plus aplicado em PRD)"
-tem_l "conflito no PRD é ⚠ e decisão" q-val "⚠ **Você:** resolver o conflito do beta #311 (PRD)"
-tem "conflito no PRD em decisões" "q-val: resolver o conflito do beta #311 (PRD)"
+tem_l "conflito no PRD é ⚠" q-val "⚠ **Você:** resolver o conflito do beta #311 (PRD)"
+tem_l "conflito no PRD: com você" q-val "| ✋ sim |"
 tem_l "STG fora de ordem é só ℹ" q-stg "ℹ STG do beta pode entrar antes do plus"
 tem_l "conflito no STG é só ℹ" q-stg "ℹ beta #320 (STG) em conflito"
 nao_l "nada de STG gera ⚠" q-stg "⚠"
-tem_l "fora da fila e merjado: ciclo fechado" q-fechado "| ✅ Tudo em PRD | Pode fechar (\`orq fechar q-fechado\`)"
+tem_l "com outros: diz quem" q-stg "| não — Igor, Guilherme |"
+tem_l "fora da fila e merjado: ciclo fechado" q-fechado "| ✅ Tudo em PRD | — | Pode fechar (\`orq fechar q-fechado\`)"
 tem_l "7b é ⚠ com o comando" q-dep "⚠ **Igor:** rodar \`/deploy production\` do plus #241"
 tem_l "aprovação vale com patch-id igual" q-desat "ℹ aprovação do beta #330 vale: a head só trouxe merge da base"
 nao_l "patch-id diferente: a aprovação não é dada como válida" q-desat "#340 vale"
 [ -z "$(git -C "$ORQ_RAIZ/jaguar-beta" for-each-ref refs/orq)" ] && ok "refs/orq/* apagadas" || nok "sobrou ref em refs/orq"
 tem_l "só HML por desenho" q-front "ℹ só HML por desenho: par incompleto esperado"
 tem_l "só HML vira review do revisor" q-front "review plus-front (api+admin) #400"
-tem "recado do só HML" "Review plus-front (api+admin) #400, só HML por desenho (q-front)"
 tem_l "área: só bull" q-front "**CS:** validar plus-front (bull) #401 em HML"
 tem_l "4 áreas: sem rótulo" q-front "review plus-front #402"
 tem_l "lista truncada: sem rótulo" q-front "review plus-front #403"
-nao "nunca 'bull' como nome do repo" "bull #"
-tem_l "spec-pronto sem prs" q-spec "| Spec pronto | **Você:** aprovar ou ajustar o spec |"
-tem "spec-pronto em decisões" "q-spec: spec pronto esperando aprovação."
-tem_l "implementando com o líder" q-impl "| Implementando | **Líder:** implementando |"
+nao "nunca 'bull' como nome do repo" "[bull #"
+tem_l "spec-pronto sem prs" q-spec "| Spec pronto | ✋ sim | **Você:** aprovar ou ajustar o spec |"
+tem_l "implementando com o líder" q-impl "| Implementando | não — Líder | **Líder:** implementando |"
 nao "concluída fica fora" "q-feita"
-tem "aviso do plugin no rodapé, uma vez" "ℹ plugin jaguar-plus@onebeat 0.39.2 instalado, 0.39.3 publicada"
-igual "aviso do plugin não repete" "$(echo "$out" | grep -c '0.39.3 publicada')" 1
-ordem="$(echo "$out" | grep -E '^\| [0-9]+ \|' | sed -E 's/^\| [0-9]+ \| \*\*([^*]+)\*\*.*/\1/' | tr '\n' ' ')"
-case "$ordem" in "q-fechado q-dep "*"q-spec q-impl ") ok "ordem: mais perto de PRD primeiro, sem PR no fim" ;; *) nok "ordem: $ordem" ;; esac
+tem_l "PR de outra pessoa: ⚠ ver" q-alheio "| ⚠ ver |"
+tem_l "PR de outra pessoa: combinar com o autor" q-alheio "⚠ beta #350, PR de Igor: o flow aponta par aberto, self-review pendente para você — combinar com Igor"
+nao_l "PR de outra pessoa: nunca 'Você: self-review'" q-alheio "**Você:**"
+tem_l "Espera de outra demanda: nomeia a dona" q-segue "⏸ em Espera da q-val (beta #311) (PROD)"
+tem_l "Espera de outra demanda: ninguém age nesta linha" q-segue "| não — espera q-val |"
+nao_l "Espera de outra demanda: sem ⚠" q-segue "⚠"
+tem "padrão: sem recados" "**Resumão**"
+nao "padrão: recados só com --recados" "**Recados prontos**"
+nao "padrão: decisões só com --recados" "**Decisões pendentes suas**"
+tem "resumão: Onde está" "- **q-val** — Em STG; falta o merge do PRD pelo Guilherme."
+tem "resumão: última frase do O que foi feito" "- **q-dep** — O deploy de PRD é do Igor."
+tem "resumão: sem resumo.md" "- **q-stg** — (sem resumo.md)"
+ordem="$(echo "$out" | grep -E '^\| \[?q-' | sed -E 's/^\| \[?([a-z-]+).*/\1/' | tr '\n' ' ')"
+case "$ordem" in "q-val q-alheio q-spec "*" q-impl q-fechado ") ok "ordem: com você → outros (perto de PRD primeiro) → pode fechar" ;; *) nok "ordem: $ordem" ;; esac
+igual "resumão na ordem da tabela" "$(echo "$out" | grep -E '^- \*\*q-' | sed -E 's/^- \*\*([a-z-]+).*/\1/' | tr '\n' ' ')" "$ordem"
+out="$(quadro --recados 2>&1)"
+tem "--recados: recado com o que segura" "Review [plus #200](https://github.com/o/r/pull/200) (q-prio): segura o [beta #300](https://github.com/o/r/pull/300)"
+tem "--recados: recado do só HML" "só HML por desenho (q-front)"
+tem "--recados: conflito no PRD em decisões" "q-val: resolver o conflito do [beta #311](https://github.com/o/r/pull/311) (PRD)"
+tem "--recados: spec-pronto em decisões" "q-spec: spec pronto esperando aprovação."
+out="$(quadro 2>&1)"
 
 echo "quadro: idempotência e cache"
 rm -f "$STUB_DIR/fila-calls"; o1="$out"
@@ -552,12 +575,17 @@ igual "marcador quebrado ignorado sozinho" "$(echo "$out" | jq '[.demandas[0].pr
 
 echo "nota"
 out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado "CS: conferir filtros em PRD" 2>&1)"; tem "grava" "nota gravada"
-out="$(quadro 2>&1)"; tem_l "aparece na célula" q-fechado "📝 *CS: conferir filtros em PRD* (nota"
+out="$(quadro 2>&1)"; tem_l "aparece na célula com a data" q-fechado "📝 $(date +%d/%m) CS: conferir filtros em PRD"
 nao_l "nota nova não é antiga" q-fechado "(antiga)"
 touch -t 202611010000 "$EQ/q-fechado/nota"
 out="$(quadro 2>&1)"; tem_l "nota anterior à última mudança é antiga" q-fechado "(antiga)"
 env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-dep "decisão: esperar a janela de deploy" >/dev/null
-out="$(quadro 2>&1)"; tem "nota 'decisão:' vira decisão" "q-dep: esperar a janela de deploy"
+out="$(quadro 2>&1)"; tem_l "nota 'decisão:' põe com você" q-dep "| ✋ sim |"
+out="$(quadro --recados 2>&1)"; tem "nota 'decisão:' vira decisão com --recados" "q-dep: esperar a janela de deploy"
+env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-dep "05/12: Deepak ainda não testou o QA-33 (0/33, última atividade 03/12) depois da mensagem de sexta 04/12 15h e mais um texto longo" >/dev/null
+out="$(quadro 2>&1)"; tem_l "nota com data no texto usa a data dela" q-dep "📝 05/12 Deepak ainda não testou"
+tem_l "nota longa cortada" q-dep "mensagem de…"
+nao_l "nota inteira não entra" q-dep "texto longo"
 env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado - >/dev/null
 [ ! -e "$EQ/q-fechado/nota" ] && ok "apaga" || nok "nota não apagada"
 deve_falhar "nota sem texto" "uso" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado
