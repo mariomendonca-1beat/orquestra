@@ -38,7 +38,13 @@ def aprov($sha): {createdAt: t(11), author: {login: "guilhermesjlender-1beat", _
     "330": pr(330; "staging"; "OPEN"; null; "BLOCKED"; []; [aprov("__SHA330__")]),
     "331": pr(331; "master"; "OPEN"; null; "BLOCKED"; []; []),
     "340": pr(340; "staging"; "OPEN"; null; "BLOCKED"; []; [aprov("__SHA340__")]),
-    "341": pr(341; "master"; "OPEN"; null; "BLOCKED"; []; [])
+    "341": pr(341; "master"; "OPEN"; null; "BLOCKED"; []; []),
+    "350": (pr(350; "staging"; "OPEN"; null; "BLOCKED"; []; []) | .author.login = "igormeloonebeat"),
+    "351": pr(351; "master"; "OPEN"; null; "BLOCKED"; []; []),
+    "360": pr(360; "staging"; "MERGED"; "2026-11-09T12:00:00Z"; null; []; []),
+    "361": pr(361; "master"; "OPEN"; null; "BLOCKED"; []; []),
+    "370": pr(370; "staging"; "MERGED"; "2026-11-09T12:00:00Z"; null; []; []),
+    "371": pr(371; "master"; "OPEN"; null; "BLOCKED"; []; [])
   },
   "jaguar-plus-frontend": {
     "400": pr(400; "staging"; "OPEN"; null; "BLOCKED"; ["admin/src/a.ts", "api/src/b.ts"]; []),

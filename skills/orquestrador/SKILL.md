@@ -58,12 +58,15 @@ um novo gate.
 
 ## Outros pedidos do usuário
 
+- "me atualiza", "status das demandas", "como estão os PRs?" → **sempre** `/orquestra:demandas-prs` (o quadro),
+  mostrado como sai; não monte resumo próprio a partir de `status`/notas.
 - "como está X?" → `"$ORQ" status [slug]`, e `"$ORQ" ler` se precisar.
 - "o que era cada demanda?", "quero bater o olho" → `"$ORQ" painel --abrir` (índice em
   `demandas/painel.html`, uma página por demanda em `demandas/<slug>/resumo.html`; lê o GitHub).
 - recado ao líder → `"$ORQ" falar lider-<slug> "<msg>"`. Ao dev, prefira passar pelo líder.
 - contexto que não está no GitHub ("CS confere amanhã", "em espera por decisão sua") → `"$ORQ" nota <slug> "<texto>"`
-  (aparece no quadro; começando com `decisão:` vira item de Decisões pendentes; `"$ORQ" nota <slug> -` apaga).
+  (aparece no quadro; começando com `decisão:` vira ✋ no quadro e item de Decisões pendentes no `--recados`; `"$ORQ" nota <slug> -` apaga).
+- link do card do kanban / QA plan de uma demanda → `"$ORQ" card <slug> <url>` (aparece no nome da demanda no quadro).
 - "o PR de X mudou de número" → `"$ORQ" estado <slug> pr-aberto "<links novos>"` (na fase
   `pr-aberto`, regrava os links).
 - "os agentes aparecem com nome repetido" → `"$ORQ" rotular [slug]` (só exibição), com o ok

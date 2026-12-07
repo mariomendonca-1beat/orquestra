@@ -38,8 +38,8 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
 6. Se tocar 2+ repos, escreva também `{{DEMANDA}}/contrato.md`, começando por `v1`:
    endpoints, payloads e tipos, chaves de i18n, componentes compartilhados, ordem de merge.
    É a fonte única de verdade entre os repos.
-7. Escreva `{{DEMANDA}}/resumo.md` — é o que o humano lê no painel (`orq painel`) para
-   bater o olho e lembrar da demanda. Linguagem de negócio, sem jargão, sem citar arquivos
+7. Escreva `{{DEMANDA}}/resumo.md` — é o que o humano lê no painel (`orq painel`) e no resumão
+   do quadro (`/demandas-prs`) para bater o olho e lembrar da demanda. Linguagem de negócio, sem jargão, sem citar arquivos
    nem PRs (o painel já mostra):
    ```markdown
    ## O que é
@@ -47,7 +47,12 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
 
    ## O que foi feito
    <2-3 linhas; nesta fase: "Nada no código ainda: <o que o spec propõe>">
+
+   ## Onde está
+   <1 linha: onde a demanda realmente está e quem segura; nesta fase: "Spec esperando a sua aprovação.">
    ```
+   O `## Onde está` é a linha do resumão: mantenha-o em dia a cada marco (spec, PR aberto, rodada,
+   STG, validação, PRD, parada esperando alguém), em português simples, sem número de PR.
 8. `orq estado {{SLUG}} spec-pronto` e **pare**, respondendo só "spec pronto". O humano
    pode vir conversar direto aqui sobre o spec; discuta, ajuste os arquivos e, ao final,
    diga que está pronto de novo. A aprovação sempre chega pelo orquestrador.
@@ -164,7 +169,7 @@ depois disso exige rodada nova do `/sql-check` (e self-review novo, num subagent
 ## Fechamento
 
 Antes de tudo, atualize "O que foi feito" no `{{DEMANDA}}/resumo.md` com o que os PRs
-entregam para o usuário final (2-3 linhas). Volte a atualizar sempre que regravar os PRs ou
+entregam para o usuário final (2-3 linhas), e o "Onde está" (1 linha). Volte a atualizar sempre que regravar os PRs ou
 que uma rodada de review mudar o que é entregue.
 
 `orq estado {{SLUG}} pr-aberto "<links de todos os PRs, um por linha>"` (em cada par, o de PROD
