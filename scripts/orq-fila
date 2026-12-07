@@ -79,6 +79,12 @@ else
   fi
 fi
 
+# a 0.48.0 renomeou --resumo para --summary (o nome antigo vale até a minor seguinte)
+FLAG_RESUMO=--resumo
+if [ -n "$versao" ] && jq -en --arg v "$versao" 'def n: split(".") | map(tonumber? // 0); ($v | n) >= ("0.48.0" | n)' >/dev/null; then
+  FLAG_RESUMO=--summary
+fi
+
 # itens da fila: todo objeto com branch+state+vez, um por branch. Falta de campo = formato mudou.
 EXTRAI='[.. | objects | select(has("branch") and has("state") and has("vez"))] | unique_by(.branch)'
 valido() { # arquivo
@@ -95,7 +101,7 @@ trap 'rm -rf "$T"' EXIT
 rodar() { # repo -> grava $T/<repo>.{json,err,rc}
   local r="$1" pid w rc=0
   if [ ! -d "$RAIZ/$r" ]; then echo "checkout ausente ($RAIZ/$r)" > "$T/$r.motivo"; return; fi
-  ( cd "$RAIZ/$r" && exec "$NODE" "$plugin/skills/flow/scripts/flow-queue.mjs" --resumo ) > "$T/$r.json" 2> "$T/$r.err" < /dev/null &
+  ( cd "$RAIZ/$r" && exec "$NODE" "$plugin/skills/flow/scripts/flow-queue.mjs" "$FLAG_RESUMO" ) > "$T/$r.json" 2> "$T/$r.err" < /dev/null &
   pid=$!
   ( sleep "$TIMEOUT"; kill -TERM "$pid" 2>/dev/null && echo "a fila passou de ${TIMEOUT}s" > "$T/$r.motivo" ) >/dev/null 2>&1 &
   w=$!

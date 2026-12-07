@@ -31,7 +31,7 @@ def normalizar($owner; $repo; $n; $topo):
   else . as $p | {
     owner: $owner, repo: $repo, number: $n, url, title, state, draft: .isDraft,
     base: .baseRefName, mergedAt: (.mergedAt | ts), mergedBy: .mergedBy.login,
-    mergeable, mss: .mergeStateStatus,
+    mergeable, mss: .mergeStateStatus, autor: (.author.login // null),
     papel: (if $topo == null then "?" elif .baseRefName == $topo.hml then "STG"
             elif .baseRefName == $topo.prod then "PRD" else "base " + .baseRefName end),
     conflito: (.state == "OPEN" and (.mergeable == "CONFLICTING" or .mergeStateStatus == "DIRTY")),
@@ -138,6 +138,27 @@ def analisar_repo($prs; $topo):
 # deduzia sozinha (deploy, validado) saem — a fila é quem sabe. Não casou e tudo está merjado:
 # ciclo fechado (a fila só mantém merjado com pendência). Fila ausente/falhou: heurística.
 def eh_comando: test("^(/|pr-|flow |orq )");
+# Vocabulário do motor: o plugin 0.48.0 passou acao/papel/tipo da Espera e alguns estados para o inglês
+# (scripts/lib/legacy-vocabulary.mjs do plugin: ACTION_IDS, ROLES, WAIT_HOLDERS, STATE_IDS). O orq lê
+# os nomes antigos; um item em inglês é traduzido aqui, na entrada, e um item antigo passa igual.
+def ACOES_EN: {implement: "implementar", update: "atualizar", open_pair: "abrir_par", self_review: "self_review",
+  handle_round: "tratar_rodada", review: "revisar", review_parallel: "revisar_paralelo",
+  release_staging: "publicar_hml", migrate_staging: "migrar_hml", follow_staging: "acompanhar_hml",
+  validate: "validar", release_production: "publicar_prod", migrate_production: "migrar_prod",
+  follow_production: "acompanhar_prod", close_cycle: "fechar_ciclo", fix: "corrigir", alert: "alerta", reject: "reprovar"};
+def PAPEIS_EN: {maintainer: "revisor", author: "autor"};
+def TIPOS_ESPERA_EN: {change: "demanda"};
+def ESTADOS_EN: {BROKEN_ORDER: "ORDEM_QUEBRADA", INVALID_OBSERVATION: "OBSERVACAO_INVALIDA", GH_UNAVAILABLE: "GH_INDISPONIVEL",
+  DETACHED_HEAD: "HEAD_DESTACADO", MISSING_REF: "REF_AUSENTE"};
+def traduz($t): if type == "string" then ($t[.] // .) else . end;
+def item_fila_pt:
+  (if has("acao") then .acao |= traduz(ACOES_EN) else . end)
+  | (if has("state") then .state |= traduz(ESTADOS_EN) else . end)
+  | (if (.vez | type) == "object" and (.vez | has("papel")) then .vez.papel |= traduz(PAPEIS_EN) else . end)
+  | (if (.espera | type) == "object" then
+       (if (.espera.cobranca | type) == "object" and (.espera.cobranca | has("papel")) then .espera.cobranca.papel |= traduz(PAPEIS_EN) else . end)
+       | (if (.espera.raizes | type) == "array" then .espera.raizes |= map(if type == "object" and has("tipo") then .tipo |= traduz(TIPOS_ESPERA_EN) else . end) else . end)
+     else . end);
 def espera_txt: if .espera.em_espera then
     " ⏸ em Espera de " + ([.espera.raizes[]? | if .numero then "\(.repo // "" | split("/") | last)#\(.numero)" else (.login // .tipo // "?") end] | join(", "))
   else "" end;
@@ -151,7 +172,7 @@ def com_fila($fila; $nome; $rp):
   | if $f == null then . + {origem: "heuristica", filaMotivo: null}
     elif ($f.ok | not) then . + {origem: "heuristica", filaMotivo: $f.motivo}
     else [$rp[] | .number] as $ns
-      | [$f.itens[] | select(casa($ns))] as $its
+      | [$f.itens[] | select(casa($ns)) | item_fila_pt] as $its
       | {fila: $its, filaFonte: $f.fonte, filaIdade: $f.idadeMin, filaAvisos: ($f.avisos // [])} as $meta
       | if ($its | length) > 0 then
           . + $meta + {origem: "fila", filaMotivo: (if $f.fonte == "cache-velho" then "fila de \($f.idadeMin) min atrás: \($f.motivo // "cache velho")" else null end),

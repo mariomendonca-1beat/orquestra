@@ -439,7 +439,7 @@ demq q-impl implementando
 demq q-feita concluida "$P/230"
 
 quadro() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
-  ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" ORQ_PLUGINS_JSON="$T/plugins.json" "$ORQ" prs --quadro "$@"; }
+  ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" FILA_FIXTURES="${FILA_FIX:-$FF}" ORQ_PLUGINS_JSON="$T/plugins.json" "$ORQ" prs --quadro "$@"; }
 rm -f "$STUB_DIR"/gh-* "$STUB_DIR/fila-calls"
 out="$(quadro 2>&1)" && ok "quadro roda fora do herdr" || nok "quadro: $out"
 [ -n "${QUADRO_DUMP:-}" ] && echo "$out" > "$QUADRO_DUMP"
@@ -498,6 +498,25 @@ out="$(ORQ_FILA_TTL_MIN=0 quadro --rapido 2>&1)"
 [ ! -s "$STUB_DIR/fila-calls" ] && ok "--rapido não roda a fila" || nok "--rapido rodou a fila"
 tem_l "--rapido usa o cache" q-prio "⏸ em Espera do plus #200"
 out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" fila 2>&1)"; tem "orq fila mostra a idade" "jaguar-plus: cache de 0 min"
+
+echo "quadro: vocabulário do plugin 0.48.0"
+FFEN="$T/fila-fixtures-en"; mkdir -p "$FFEN"
+for r in jaguar-plus jaguar-beta jaguar-plus-frontend; do
+  jq -n -f "$AQUI/fixtures/fila.jq" | jq -f "$AQUI/fixtures/fila-en.jq" | jq --arg r "$r" '.[$r]' > "$FFEN/$r.json"; done
+o_pt="$(ORQ_FILA_TTL_MIN=0 quadro 2>&1 | sed 1,3d)"
+o_en="$(ORQ_FILA_TTL_MIN=0 FILA_FIX="$FFEN" quadro 2>&1 | sed 1,3d)"
+igual "fila em inglês dá o mesmo quadro que a antiga" "$o_en" "$o_pt"
+out="$(ORQ_FILA_TTL_MIN=0 FILA_FIX="$FFEN" quadro 2>&1)"
+nao "inglês: validar nunca é Você" "**Você:** em homolog"
+nao "inglês: liberar PRD nunca é Você" "**Você:** validado em homolog"
+rm -f "$STUB_DIR/fila-calls"; cp "$T/plugin-user/.claude-plugin/plugin.json" "$T/pj048"
+jq '.version = "0.48.0"' "$T/pj048" > "$T/plugin-user/.claude-plugin/plugin.json"
+ORQ_FILA_TTL_MIN=0 quadro >/dev/null 2>&1
+grep -q -- "--summary" "$STUB_DIR/fila-calls" && ! grep -q -- "--resumo" "$STUB_DIR/fila-calls" \
+  && ok "plugin 0.48.0: fila com --summary" || nok "flag da fila na 0.48.0: $(cat "$STUB_DIR/fila-calls")"
+cp "$T/pj048" "$T/plugin-user/.claude-plugin/plugin.json"; rm -f "$STUB_DIR/fila-calls"
+ORQ_FILA_TTL_MIN=0 quadro >/dev/null 2>&1
+grep -q -- "--resumo" "$STUB_DIR/fila-calls" && ok "plugin antigo: fila com --resumo" || nok "flag da fila antiga: $(cat "$STUB_DIR/fila-calls")"
 
 echo "quadro: fallback"
 fallback() { # descrição padrão-do-motivo env...
