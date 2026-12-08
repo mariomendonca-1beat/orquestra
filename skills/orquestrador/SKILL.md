@@ -38,8 +38,9 @@ Escolha um slug curto (`[a-z][a-z0-9-]`, até 18 chars), escreva o brief no scra
 | fase `spec-pronto` | **Gate.** Leia `spec.md` (e `contrato.md`) da demanda e apresente: objetivo, repos e o que entra em cada PR, decisões e riscos, perguntas em aberto. Pergunte: aprova, ajusta ou quer discutir com o líder? |
 | agente `blocked` | `"$ORQ" ler <agente> 40`, mostre ao usuário **o que está sendo pedido** e espere a decisão. Nunca decida sozinho. Com a decisão: `"$ORQ" teclas <agente> <teclas>` ou o usuário responde direto na pane. Se o diálogo for o "Teach auto mode about your environment?" na subida (o `orq nova/dev/reviver` avisa), o prompt inicial não foi entregue: depois da decisão, rode o `"$ORQ" falar` que o aviso imprimiu. |
 | líder `idle` | `"$ORQ" ler lider-<slug> 40`. Se for `PRONTO PARA PR: <worktree>` e a fase for `implementando`, dispare `"$ORQ" falar lider-<slug> "/jp:pr-open"` (o `orq falar` troca pelo prefixo do plugin instalado) e informe o usuário. Se for `PEDIDO DE LOGIN: /…:devflow …`, peça ao usuário que rode o comando (o login no Dev-flow é dele) e, feito, avise o líder com `"$ORQ" falar`. Se for pergunta, leve ao usuário. Se for só "spec pronto", ignore (o evento de fase cobre). |
+| líder `idle` com `PRONTO PARA TESTE EM STG: cliente=<X> …` | Rode o **Teste em STG** (seção abaixo) ou, com outro teste rodando, enfileire e diga ao usuário a posição na fila. |
 | agente `morto` | Informe e proponha `"$ORQ" reviver <slug> [repo]`; só execute com o ok do usuário. |
-| linha `github <slug> <repo>#<n> <detalhe>` | Evento novo num PR de demanda (review, aprovado, comentário de revisor, merjado, `deploy_hml`/`deploy_prod`/`validado`, conflito, fechado). Uma linha ao usuário. Se mudar o próximo passo de alguém (aprovado, merjado, deploy), sugira `/orquestra:demandas-prs`. Não aja sozinho. |
+| linha `github <slug> <repo>#<n> <detalhe>` | Evento novo num PR de demanda (review, aprovado, comentário de revisor, merjado, `deploy_hml`/`deploy_prod`/`validado`, conflito, fechado). Uma linha ao usuário. Se mudar o próximo passo de alguém (aprovado, merjado, deploy), sugira `/orquestra:demandas-prs`. Não aja sozinho, salvo: `merjado` (ou `deploy_hml`) de um PR de **STG** → `"$ORQ" falar lider-<slug> "STG merjado: veja se a demanda chegou ao estado 6 e siga a seção 'Depois do PR aberto: teste em STG'"`. |
 | fase `pr-aberto` | Mostre os links (`"$ORQ" status <slug>`), a ordem de merge que o líder indicou e o veredito do self-review. O self-review roda sempre num **subagent novo**, nunca no contexto de quem implementou; se o líder disser que rodou no próprio contexto, devolva. |
 
 Seja breve ao reportar: uma linha por evento, detalhe só quando pede decisão.
@@ -55,6 +56,43 @@ Seja breve ao reportar: uma linha por evento, detalhe só quando pede decisão.
 Só você muda a fase para `aprovado`, e só com aprovação explícita do usuário para *aquela*
 versão do spec. Se o líder voltar a `spec-pronto` com um delta durante `implementando`, é
 um novo gate.
+
+## Teste em STG (antes do CS)
+
+Origem: lição L8. Depois do merge em STG (estado `6`, "em STG, falta validar"; também a cada
+rodada nova de STG) e **antes** de dizer ao usuário "pode mandar pro CS", a entrega é testada em
+STG pelo Chrome por um **subagent novo**, disparado por você (é você quem tem o Chrome). Nunca o
+líder nem o dev: eles têm a conversa de implementação e o viés de quem fez.
+
+1. **Fila.** O Chrome é um só: um teste por vez. Com outro rodando, enfileire (ordem de chegada)
+   e diga a posição ao usuário. O quadro mostra "🧪 teste STG pendente" enquanto isso.
+2. **Prompt.** `"$ORQ" stg <slug> prompt --cliente "<cliente sugerido pelo líder>"` imprime o
+   prompt pronto (template `prompts/teste-stg.md` com **só** os critérios de aceite do spec, os
+   PRs, a URL de STG e o cliente). Passe a saída **inteira e só ela** ao Agent tool
+   (`general-purpose`). Não acrescente resumo do que foi feito,
+   abordagem nem "pode ignorar X". Sem cliente sugerido, mande sem `--cliente` (ele testa no
+   cliente do menu, sem trocar).
+3. **Regras que o subagent segue** (estão no template; cobre se ele as quebrar): só leitura na
+   tela; escrita em STG (salvar, aprovar, upload, submit) e downloads só com OK do usuário pedido
+   por você; não troca cliente (devolve "preciso do cliente X" e você pede ao usuário); banco de
+   STG só leitura e só pela credencial única (DATABASE_URL do jaguar-plus/.env via PGPASSFILE,
+   trava de IP 10.54.232.46), nunca `pt_*`, sem PRD; não comenta em PR/card nem grava `flow
+   validado`; confere se o iframe do beta está no cliente do menu.
+4. **Pedidos do subagent** (OK para escrever/baixar, trocar cliente, login): leve ao usuário
+   exatamente o que ele pediu; com a resposta, rode o teste de novo num subagent novo, com a
+   resposta acrescentada ao fim do prompt.
+5. **Resultado.** Mostre ao usuário a tabela por critério (✅ / ⚠️ / ❌ / não deu para testar) e os
+   achados fora do escopo, separados. Grave:
+   - todos ✅: `"$ORQ" stg <slug> ok "<n>/<n> critérios; cliente X"`;
+   - algum ⚠️/❌/não testado: `"$ORQ" stg <slug> achados "<o que falhou, curto>"`;
+   - usuário dispensou o teste: `"$ORQ" stg <slug> dispensado "<motivo dele>"`.
+   E, se ajudar o quadro, um resumo com `"$ORQ" nota <slug> "dd/mm: teste STG …"`.
+6. **Achados voltam ao líder só com OK do usuário.** Pergunte se corrige agora. Com o OK:
+   `"$ORQ" falar lider-<slug> "teste em STG com achados: <tabela/achados>. Corrija como rodada nova de STG (6a), seção 'Depois do PR aberto'"`.
+   Achado fora do escopo não volta ao líder: sugira card/demanda nova ao usuário.
+7. **"Pode mandar pro CS" só depois do teste em STG ✅, ou com o usuário dispensando o teste.**
+   Rodada nova de STG (merge depois do teste) invalida o resultado: o quadro volta a
+   "🧪 teste STG pendente" e o teste se refaz.
 
 ## Outros pedidos do usuário
 

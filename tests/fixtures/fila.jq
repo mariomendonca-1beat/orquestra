@@ -12,6 +12,8 @@ def resumo($repo; $itens): {viewer: "mariomendonca-1beat", repo: "onebeatco/\($r
     it("prio"; 200; 201; "4a"; "aguardando o review do revisor"; "revisar"; "pr-review"; "revisor"),
     it("val-plus"; 212; 213; "6b"; "validado em homolog, aguardando liberação de produção"; "publicar_prod"; "avisar o revisor para merjar o PR de PROD"; "revisor"),
     it("stg-plus"; 220; 221; "4a"; "aguardando o review do revisor"; "revisar"; "pr-review"; "revisor"),
+    # estado 6 da demanda inteira: o quadro mostra o teste em STG (lição L8)
+    it("teste"; 250; 251; "6"; "em homolog, aguardando validação"; "validar"; "flow validado"; "autor"),
     (it("dep"; 240; 241; "7b"; "merjado em produção, falta aplicar"; "publicar_prod"; "/deploy production"; "revisor") | .origem = "merjado")
   ]),
   "jaguar-beta": resumo("jaguar-beta"; [

@@ -64,3 +64,13 @@ Como funciona:
 - **Causa:** o branch-open corta a branch no repositório atual; rodado a partir do checkout principal, ele mexe no que o usuário tem aberto.
 - **Regra proposta:** o líder/dev roda o branch-open (ou `git worktree add -b`) a partir da worktree da demanda, nunca no checkout principal; antes, conferir `git branch --show-current` do checkout principal e confirmar que nada mudou depois.
 - **Status:** proposta
+
+- **Recorrência (07/12):** de novo no loc-export-awlab (self-review) e no forecast-filtros (pr-open): o script do plugin deixou a worktree da demanda em `master`; a branch e os PRs no remoto ficaram certos.
+
+## L8 — teste em STG pelo Chrome acha o que o self-review não acha
+
+- **Data:** 08/12/2026 · **Demandas:** sazonal-datas, #5201 (kanban)
+- **O que houve:** no teste em STG antes de mandar ao CS, a tela de Sazonais da Renuar mostrou as datas em MM/DD: o `useFormat` cai em en-US quando `clients.locale` é nulo (123 clientes em STG, incluindo Nalin e Renuar). Self-review, testes e review não pegaram, porque todos olharam o código com locale preenchido. No mesmo dia, o export do Smart Replenishment mostrou Store Name vazio para a Renuar (fora do escopo do card).
+- **Causa:** não existe passo "testar em STG como o CS vai testar" entre o merge em homologação e o pedido de validação; o `/jp:qa` não está configurado (`qa: null`) no beta nem no plus-frontend.
+- **Regra proposta:** depois do merge em STG (estado 6) e antes de pedir validação ao CS, um teste em STG pelo Chrome feito por um subagent novo, que recebe só os critérios de aceite do spec, os links dos PRs e o cliente (sem a conversa de implementação, para não herdar o viés). Ele só lê (escrita em STG e downloads seguem pedindo OK), não troca cliente (pede ao usuário) e devolve ✅/⚠️ por critério com o que viu. O Chrome é um só: o orquestrador enfileira os testes, um por vez.
+- **Status:** aprovada (aplicada em `skills/orquestrador/SKILL.md`, `prompts/lider.md`, `prompts/teste-stg.md`, `scripts/orq` (`orq stg`), `scripts/orq-prs` e `scripts/orq-quadro.jq`; demanda teste-stg, 08/12/2026)

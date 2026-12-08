@@ -22,5 +22,6 @@
     "cacheVelhoMaxH": 24,
     "versaoMinima": "0.39.2"
   },
-  "github": { "intervaloSeg": 300 }
+  "github": { "intervaloSeg": 300 },
+  "stg": { "url": "https://app-staging.1beat.com.br" }
 }

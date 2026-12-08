@@ -26,6 +26,8 @@ def aprov($sha): {createdAt: t(11), author: {login: "guilhermesjlender-1beat", _
     "230": pr(230; "staging"; "MERGED"; "2026-11-09T12:00:00Z"; null; ["db/z.sql"]; [ev("deploy_hml"; t(9) | sub("12:"; "13:"))]),
     "231": pr(231; "production"; "MERGED"; "2026-11-10T17:53:57Z"; null; ["db/z.sql"]; [dois]),
     "240": pr(240; "staging"; "MERGED"; "2026-11-09T12:00:00Z"; null; []; []),
+    "250": pr(250; "staging"; "MERGED"; "2026-11-09T12:00:00Z"; null; []; []),
+    "251": pr(251; "production"; "OPEN"; null; "BLOCKED"; []; []),
     "241": pr(241; "production"; "MERGED"; "2026-11-10T12:00:00Z"; null; ["db/w.sql"]; [])
   },
   "jaguar-beta": {

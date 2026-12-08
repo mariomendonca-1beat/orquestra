@@ -2,7 +2,8 @@
 # já cruzada em cada repo) e devolve o markdown do quadro. Uso:
 #   jq -r -L scripts 'include "orq-quadro"; quadro($cfg; $locais; $aprovacoes; $opts)' analise.json
 #   $cfg        — config/pessoas.json
-#   $locais     — {slug: {mudou, nota: {texto, em} | null, card: url | null, resumo: texto | null}}
+#   $locais     — {slug: {mudou, nota: {texto, em} | null, card: url | null, resumo: texto | null,
+#                  stg: {resultado: ok|achados|dispensado, em} | null}}
 #   $aprovacoes — {"repo#n": true|false}: aprovado_desatualizado só por merge da base (patch-id igual)
 #   $opts       — {recados: bool}: os Recados prontos e as Decisões pendentes só saem com --recados
 #
@@ -131,6 +132,13 @@ def linhas_juntas: reduce .[] as $x ([]; if length > 0 and .[-1].pessoa == $x.pe
   | map((if .pessoa then "**\(.pessoa):** " else "" end) + (.textos | join(" · ")));
 
 
+# o teste em STG (lição L8), só com a demanda no estado 6: pendente sem registro ou com registro
+# mais antigo que o último merge de STG (rodada nova); senão o resultado com a data
+def teste_stg($stg; $prs):
+  ([$prs[] | select(.papel == "STG" and .state == "MERGED") | .mergedAt // 0] | max // 0) as $ultStg
+  | if $stg == null or ($stg.em // 0) < $ultStg then "🧪 teste STG pendente"
+    else "🧪 teste STG \({"ok": "✅", "achados": "⚠", "dispensado": "dispensado"}[$stg.resultado] // $stg.resultado) \($stg.em | diames)" end;
+
 # a nota do `orq nota` em uma linha curta: "📝 dd/mm <texto>" (a data do prefixo "dd/mm:" quando há,
 # senão a do arquivo), cortada em ~90 caracteres; "(antiga)" quando algo mudou depois dela
 def NOTA_MAX: 90;
@@ -230,7 +238,8 @@ def demanda($cfg; $loc; $apr; $agora; $todas):
         | ( if $p == "" and $fechado then "Pode fechar (`orq fechar \($d.slug)`)"
             elif $p == "" and ($d.prs | length) == 0 then ($itens | map(linha_item) | join(" · "))
             else $p end ) as $p
-        | [$p, $i, (if $nota then nota_curta($nota; $ultMud) else "" end)]
+        | [$p, $i, (if ($menos.state // null) == "6" then teste_stg($l.stg // null; $d.prs) else "" end),
+           (if $nota then nota_curta($nota; $ultMud) else "" end)]
         | map(select(. != "")) | join(" · ") ),
       nota: $nota, notaDecisao: $notaDecisao };
 
