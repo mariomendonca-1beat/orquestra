@@ -464,6 +464,55 @@ cmd_card() {
   fi
 }
 
+# Teste em STG pelo Chrome (lição L8). `prompt` monta o prompt do subagent novo com SÓ a seção
+# "Critérios de aceite" do spec (não a abordagem, para não levar o viés de quem implementou);
+# ok|achados|dispensado grava o resultado em <demanda>/teste-stg, que o quadro mostra no estado 6.
+STG_RESULTADOS="ok achados dispensado"
+criterios_do_spec() { # spec.md -> corpo de "## Critérios de aceite" até o próximo título ## (ou #)
+  awk 'BEGIN { IGNORECASE = 1 }
+       /^##?[[:space:]]/ { if (dentro) exit; if (tolower($0) ~ /^##[[:space:]]+crit(é|e)rios de aceite/) { dentro = 1; next } }
+       dentro { print }' "$1" | awk 'NF { achou = 1 } achou' | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}'
+}
+cmd_stg() {
+  [ $# -ge 1 ] || die "uso: orq stg <slug> [prompt [--cliente <nome>] | ok|achados|dispensado \"<resumo>\"]"
+  local slug="$1" acao="${2:-}" d; shift; shift || true
+  exigir_demanda "$slug"; d="$(dir_demanda "$slug")"
+  case "$acao" in
+    "")
+      if [ -s "$d/teste-stg" ]; then cat "$d/teste-stg"; else echo "$slug: sem teste em STG registrado"; fi ;;
+    prompt)
+      local cliente="" crit prs url
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --cliente) [ $# -ge 2 ] || die "--cliente pede o nome"; cliente="$2"; shift 2 ;;
+          *) die "opção desconhecida '$1' (orq stg <slug> prompt [--cliente <nome>])" ;;
+        esac
+      done
+      [ -s "$d/spec.md" ] || die "$slug: sem spec.md"
+      crit="$(criterios_do_spec "$d/spec.md")"
+      [ -n "$crit" ] || die "$slug: o spec.md não tem a seção '## Critérios de aceite' (o teste usa só ela)"
+      [ -s "$d/prs" ] || die "$slug: sem PRs registrados (o teste em STG vem depois do merge em STG)"
+      prs="$(sed -e 's/^/- /' "$d/prs")"
+      url="$(jq -r '.stg.url // empty' "${ORQ_CONFIG:-$ORQ_HOME/config/pessoas.json}" 2>/dev/null || true)"
+      [ -n "$url" ] || die "sem .stg.url em config/pessoas.json"
+      [ -n "$cliente" ] || cliente="o que estiver selecionado no menu (não troque; diga qual foi)"
+      SLUG="$slug" STG_URL="$url" CLIENTE="$cliente" PRS="$prs" CRITERIOS="$crit" RAIZ_="$RAIZ" awk '
+        $0 == "{{PRS}}" { print ENVIRON["PRS"]; next }
+        $0 == "{{CRITERIOS}}" { print ENVIRON["CRITERIOS"]; next }
+        { gsub(/\{\{SLUG\}\}/, ENVIRON["SLUG"]); gsub(/\{\{STG_URL\}\}/, ENVIRON["STG_URL"])
+          gsub(/\{\{RAIZ\}\}/, ENVIRON["RAIZ_"]); s = $0; out = ""
+          while ((i = index(s, "{{CLIENTE}}")) > 0) { out = out substr(s, 1, i - 1) ENVIRON["CLIENTE"]; s = substr(s, i + 11) }
+          print out s }' "$ORQ_HOME/prompts/teste-stg.md" ;;
+    ok|achados|dispensado)
+      [ $# -ge 1 ] && [ -n "$1" ] || die "uso: orq stg $slug $acao \"<resumo>\""
+      local resumo; resumo="$(echo "$1" | tr '\n' ' ' | sed 's/ *$//')"
+      printf '%s\n%s\n%s\n' "$acao" "$(date '+%Y-%m-%d %H:%M')" "$resumo" > "$d/teste-stg"
+      registrar "$slug" "teste STG: $acao | $resumo"
+      echo "$slug: teste em STG gravado ($acao)" ;;
+    *) die "ação desconhecida '$acao' (prompt | $STG_RESULTADOS)" ;;
+  esac
+}
+
 cmd_reviver() {
   [ $# -ge 1 ] || die "uso: orq reviver <slug> [repo]"
   local slug="$1" repo="${2:-}" d nome pane ws prompt cwd papel r
@@ -675,6 +724,9 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
   orq fila [--atualizar] [repo...]    idade do cache da fila do flow; --atualizar roda a fila
   orq nota <slug> "<texto>" | -       contexto que não está no GitHub, mostrado no quadro
   orq card <slug> [<url> | -]          link do card do kanban (ou do QA plan) da demanda, no quadro
+  orq stg <slug> prompt [--cliente X] prompt do subagent do teste em STG (só os critérios do spec)
+  orq stg <slug> ok|achados|dispensado "<resumo>"   grava o resultado (o quadro mostra no estado 6);
+                                      orq stg <slug> mostra o registro
   orq esperar [slug] [--max seg]      bloqueia até um evento relevante (o global também acorda
                                       com eventos do GitHub nos PRs das demandas: linhas `github`)
   orq reviver <slug> [repo]           sobe de novo um agente morto
@@ -688,8 +740,8 @@ EOF
 
 main() {
   local sub="${1:-ajuda}"; shift || true
-  # `prs`, `painel`, `nota`, `card` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
-  case "$sub" in prs|painel|nota|card|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
+  # `prs`, `painel`, `nota`, `card`, `stg` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
+  case "$sub" in prs|painel|nota|card|stg|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
   command -v jq >/dev/null || die "precisa do jq"
   plugin_ler
   RAIZ="$(achar_raiz)"
@@ -703,7 +755,7 @@ main() {
     fila)
       if [ "${1:-}" = --atualizar ]; then shift; ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-fila" --atualizar "$@" >/dev/null || true; fi
       ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-fila" --idade "$@" ;;
-    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card) "cmd_$sub" "$@" ;;
+    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|stg) "cmd_$sub" "$@" ;;
     plugin-diario) cmd_plugin_diario "$@" ;;
     ajuda|-h|--help) ajuda ;;
     *) die "comando desconhecido '$sub' (orq ajuda)" ;;

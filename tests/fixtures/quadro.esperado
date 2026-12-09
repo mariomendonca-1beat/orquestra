@@ -6,6 +6,7 @@
 | [q-dep](https://masteringflow.co/engineering/qa?plan=QA-56) | Em PRD, falta deploy | não — Igor | ⚠ **Igor:** rodar `/deploy production` do [plus #241](https://github.com/o/r/pull/241) |
 | q-revert | ✅ Validado pelo CS | não — Guilherme | **Guilherme:** review [plus-front (api+admin) #400](https://github.com/o/r/pull/400) → **Guilherme:** merjar [beta #371](https://github.com/o/r/pull/371) (PRD) · ℹ só HML por desenho (revert): par incompleto esperado |
 | q-segue | ✅ Validado pelo CS | não — espera q-val | [beta #361](https://github.com/o/r/pull/361) validado em homolog, aguardando liberação de produção, ⏸ em Espera da q-val ([beta #311](https://github.com/o/r/pull/311)) (PROD) |
+| q-teste | Em STG, falta validar | não — CS | **CS:** validar [plus #250](https://github.com/o/r/pull/250) em HML (`flow validado`) · 🧪 teste STG pendente |
 | q-desat | Aprovado, falta merjar STG | não — Guilherme | **Guilherme:** merjar [beta #330](https://github.com/o/r/pull/330) (STG) · merjar [beta #340](https://github.com/o/r/pull/340) (STG) · ℹ aprovação do [beta #330](https://github.com/o/r/pull/330) vale: a head só trouxe merge da base |
 | q-front | Em review | não — CS, Guilherme | **CS:** validar [plus-front (bull) #401](https://github.com/o/r/pull/401) em HML (`flow validado`) · **Guilherme:** review [plus-front #403](https://github.com/o/r/pull/403) · review [plus-front (api+admin) #400](https://github.com/o/r/pull/400) · review [plus-front #402](https://github.com/o/r/pull/402) · ℹ só HML por desenho: par incompleto esperado |
 | q-prio | Em review | não — Igor | **Igor:** review [plus #200](https://github.com/o/r/pull/200) → [beta #300](https://github.com/o/r/pull/300) aprovado, ⏸ em Espera do [plus #200](https://github.com/o/r/pull/200) (HML) |
@@ -21,6 +22,7 @@
 - **q-dep** — O deploy de PRD é do Igor.
 - **q-revert** — (sem resumo.md)
 - **q-segue** — (sem resumo.md)
+- **q-teste** — (sem resumo.md)
 - **q-desat** — (sem resumo.md)
 - **q-front** — (sem resumo.md)
 - **q-prio** — (sem resumo.md)

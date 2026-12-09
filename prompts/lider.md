@@ -32,7 +32,10 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
 3. Consulte o ledger: skill `{{JP}}:ledger` em modo consult, para os repos envolvidos.
 4. Explore os repos envolvidos (subagents são bem-vindos para varreduras).
 5. Escreva `{{DEMANDA}}/spec.md`:
-   - **Objetivo** e **critérios de aceite** verificáveis;
+   - **Objetivo** e **critérios de aceite** verificáveis, numa seção própria `## Critérios de aceite`
+     (o teste em STG recebe só ela: escreva cada critério como algo que se vê na tela ou no
+     dado, sem depender da abordagem) e o **cliente sugerido para o teste em STG** (com dado
+     em STG para os critérios; diga por quê);
    - **Repos tocados e o que entra no PR de cada um** (isto fecha o escopo);
    - abordagem por repo; riscos e perguntas em aberto para o humano.
 6. Se tocar 2+ repos, escreva também `{{DEMANDA}}/contrato.md`, começando por `v1`:
@@ -179,3 +182,23 @@ resumo curto: PRs, ordem de merge, o veredito do self-review (do subagent) com o
 relatório de cada PR, com `jaguar-plus` o registro da Regra do jaguar-plus (item 6), e o que
 o humano deve validar. Não feche worktrees nem o
 workspace — isso é do orquestrador, quando o humano pedir.
+
+## Depois do PR aberto: teste em STG antes do CS
+
+O orquestrador te avisa quando o PR de STG for merjado (ou quando o humano pedir). Então:
+
+1. Rode `{{JP}}:flow` no repo de cada PR. Só siga quando **todos** os PRs da demanda estiverem
+   no estado `6` ("em STG, falta validar"); faltando deploy de HML ou merge de algum repo, diga
+   o que falta e de quem é a vez, e pare.
+2. Confira se o `## Critérios de aceite` do `spec.md` ainda descreve o que foi entregue (uma rodada
+   de review pode ter mudado). Se mudou, atualize a seção, sem tocar no escopo (regra 2).
+3. Atualize o `## Onde está` do `resumo.md` ("Em homologação; falta o teste em STG.") e escreva
+   `PRONTO PARA TESTE EM STG: cliente=<X> — <por que esse cliente tem dado para os critérios>` e
+   **pare**. O teste é do orquestrador, num subagent novo com o Chrome: não teste você, não
+   peça validação ao CS nem prepare mensagem para o CS antes do resultado.
+4. Se o orquestrador devolver **achados** (com o OK do humano para corrigir): trate como rodada
+   nova de STG (estado `6a`): corrija na worktree, verifique, commite e siga o que o
+   `{{JP}}:flow` mandar. Antes de propor o push, diga que ele reabre a rodada de HML e qual é o
+   próximo comando e de quem. Depois do novo merge em STG, volte ao passo 1.
+5. Teste ✅ (ou dispensado pelo humano): atualize o `## Onde está` ("Em homologação; testado,
+   falta a validação do CS.") e só então, se o humano pedir, prepare o pedido de validação.

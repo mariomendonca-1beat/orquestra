@@ -432,6 +432,7 @@ demq q-val pr-aberto "$P/212" "$P/213" "$B/310" "$B/311"
 demq q-stg pr-aberto "$P/220" "$P/221" "$B/320" "$B/321"
 demq q-fechado pr-aberto "$P/230" "$P/231"
 demq q-dep pr-aberto "$P/240" "$P/241"
+demq q-teste pr-aberto "$P/250" "$P/251"
 demq q-desat pr-aberto "$B/330" "$B/331" "$B/340" "$B/341"
 demq q-front pr-aberto "$F/400 (só HML)" "$F/401" "$F/405" "$F/402" "$F/406" "$F/403" "$F/407"
 demq q-spec spec-pronto
@@ -594,6 +595,34 @@ nao_l "nota inteira não entra" q-dep "texto longo"
 env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado - >/dev/null
 [ ! -e "$EQ/q-fechado/nota" ] && ok "apaga" || nok "nota não apagada"
 deve_falhar "nota sem texto" "uso" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado
+
+echo "teste em STG (orq stg)"
+ostg() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg "$@" 2>&1; }
+out="$(quadro 2>&1)"; tem_l "estado 6 sem registro: pendente" q-teste "🧪 teste STG pendente"
+nao_l "fora do estado 6 não mostra" q-val "🧪"
+out="$(ostg q-teste)"; tem "sem registro" "q-teste: sem teste em STG registrado"
+deve_falhar "prompt sem spec" "sem spec.md" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste prompt
+printf '# Spec\n\n## Objetivo\nobjetivo-x\n\n## Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
+deve_falhar "prompt sem critérios no spec" "Critérios de aceite" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste prompt
+printf '# Spec\n\n## Objetivo\nobjetivo-x\n\n## Critérios de aceite\n\n1. datas em DD/MM\n2. Store Name preenchido\n\n## Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
+out="$(ostg q-teste prompt --cliente "Renuar & Cia")"
+tem "prompt traz os critérios" "1. datas em DD/MM"; tem "e o último critério" "2. Store Name preenchido"
+nao "prompt não leva a abordagem" "abordagem-secreta"; nao "nem o objetivo" "objetivo-x"
+tem "prompt traz os PRs" "- $P/250"; tem "prompt traz o cliente" "Cliente para o teste: Renuar & Cia"
+tem "prompt traz a URL de STG" "https://app-staging.1beat.com.br"; nao "sem marcador sobrando" "{{"
+out="$(ostg q-teste prompt)"; tem "sem cliente: não trocar" "não troque"
+deve_falhar "resultado sem resumo" "uso" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste ok
+deve_falhar "resultado inválido" "ação desconhecida" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste talvez "x"
+out="$(ostg q-teste ok "3/3 critérios")"; tem "grava" "teste em STG gravado (ok)"
+igual "registro: resultado na 1ª linha" "$(head -n1 "$EQ/q-teste/teste-stg")" ok
+grep -q "teste STG: ok | 3/3 critérios" "$EQ/q-teste/historico" && ok "vai ao histórico" || nok "histórico do teste STG"
+out="$(quadro 2>&1)"; tem_l "ok aparece com a data" q-teste "🧪 teste STG ✅ $(date +%d/%m)"
+ostg q-teste achados "datas em MM/DD" >/dev/null
+out="$(quadro 2>&1)"; tem_l "achados aparece com ⚠" q-teste "🧪 teste STG ⚠ $(date +%d/%m)"
+touch -t 202611010000 "$EQ/q-teste/teste-stg"
+out="$(quadro 2>&1)"; tem_l "registro anterior ao merge de STG volta a pendente" q-teste "🧪 teste STG pendente"
+ostg q-teste dispensado "usuário dispensou" >/dev/null
+out="$(quadro 2>&1)"; tem_l "dispensado" q-teste "🧪 teste STG dispensado $(date +%d/%m)"
 
 echo "card"
 oc() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card "$@" 2>&1; }
