@@ -31,6 +31,13 @@ achar_raiz() {
 
 dir_demanda() { echo "$ESTADO/$1"; }
 
+# regrava o painel com leitura completa (GitHub + fila, o mesmo do `orq prs`), em segundo plano e
+# calado; --se-livre: se já há uma rodando (lock do orq-painel), esta não roda. ORQ_PAINEL=0 desliga.
+painel_completo() {
+  [ "${ORQ_PAINEL:-1}" != 0 ] || return 0
+  ( ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-painel" --se-livre </dev/null >/dev/null 2>&1 & )
+}
+
 # regrava o painel só com dados locais (PRs da última leitura), em segundo plano e calado,
 # para não atrasar quem chamou. ORQ_PAINEL=0 desliga.
 painel_local() {
@@ -432,6 +439,8 @@ cmd_esperar() {
     # agentes que sumiram do registro não importam; os que sumiram do herdr viram 'morto'
     echo "$atual" > "$snapf"
     if [ -n "$mudou" ]; then
+      # o painel acompanha: evento do GitHub ou fase nova regravam com leitura completa, sem segurar o esperar
+      if [ "$escopo" = global ] && echo "$mudou" | grep -qE '^(github|F) '; then painel_completo; fi
       echo "EVENTOS:"
       echo "$mudou" | sed -e '/^$/d' -e 's/^F /fase    /' -e 's/^A /agente  /'
       return 0
@@ -734,7 +743,11 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
   orq painel [--local] [--abrir]      gera demandas/painel.html (o quadro agrupado por quem tem
                                       a vez) e uma página por demanda (<slug>/resumo.html);
                                       --local não lê o GitHub nem a fila (só lê; dispensa o
-                                      herdr). nova/estado/fechar/segurar regravam o local
+                                      herdr). nova/estado/fechar/segurar regravam o local; o
+                                      esperar global regrava completo a cada evento do GitHub
+                                      ou fase nova. A página recarrega sozinha (~2,5 min)
+  orq painel --servir [--porta N]     serve o painel em http://127.0.0.1:N/ (padrão 8765; só
+                                      nesta máquina) com o botão "Atualizar agora"
   orq prs --quadro [--rapido]         o quadro das demandas (o /demandas-prs): situação, próximo
                                       passo e quem, recados por pessoa e decisões suas. Estado e
                                       vez vêm da fila do /jp:flow (cache de 15 min);
