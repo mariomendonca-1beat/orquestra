@@ -7,6 +7,7 @@ set -euo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # prefixo e língua do plugin instalado, lidos pelos .jq (env.ORQ_JP_*)
 . "$AQUI/orq-plugin.sh"; plugin_ler
+. "$AQUI/orq-locais.sh"
 export ORQ_JP_PREFIXO="$PLUGIN_PREFIXO" ORQ_JP_INGLES="$PLUGIN_INGLES"
 GH="${ORQ_GH:-gh}"
 RAIZ="${ORQ_RAIZ:?orq-prs roda pelo orq (orq prs)}"
@@ -91,7 +92,9 @@ aprovacoes() { # analise.json -> {"repo#n": true|false}
 }
 
 USO="uso: orq prs [slug] [--todas] [--json] [--quadro [--recados]] [--rapido] [--sem-fila]"
-slug=""; todas=""; json=""; quadro=""; rapido=""; semfila=""; recados=false
+# --painel-saida <pasta> (interno, do orq-painel): grava ali analise.json e aprovacoes.json do recorte
+# do quadro, sem imprimir nada e sem avançar o cache
+slug=""; todas=""; json=""; quadro=""; rapido=""; semfila=""; recados=false; psaida=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --todas) todas=1 ;;
@@ -100,12 +103,18 @@ while [ $# -gt 0 ]; do
     --rapido) rapido=1 ;;
     --sem-fila) semfila=1 ;;
     --recados) recados=true ;;
+    --painel-saida) [ $# -ge 2 ] || die "--painel-saida exige uma pasta"; psaida="$2"; shift ;;
     -*) die "opção desconhecida '$1' ($USO)" ;;
     *) [ -z "$slug" ] || die "$USO"; slug="$1" ;;
   esac
   shift
 done
 [ -z "$slug" ] || [ -d "$ESTADO/$slug" ] || die "demanda '$slug' não existe (veja: orq status)"
+# o painel mostra o recorte do quadro (também as demandas sem PR): a execução completa que o regrava
+# lê esse recorte; a saída em markdown/JSON do `orq prs` continua só com as demandas com `prs`
+painel=""
+if [ -n "$psaida" ] || { [ -z "$slug" ] && [ -z "$json" ] && [ "${ORQ_PAINEL:-1}" != 0 ]; }; then painel=1; fi
+amplo=""; [ -n "$quadro" ] || [ -n "$painel" ] && amplo=1
 
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
@@ -118,7 +127,7 @@ for d in "$ESTADO"/*/; do
   [ -f "$d/estado" ] || continue
   s="$(basename "$d")"; fase="$(head -n1 "$d/estado")"
   if [ -n "$slug" ]; then [ "$s" = "$slug" ] || continue
-  elif [ -n "$quadro" ]; then [ -n "$todas" ] || [ "$fase" != concluida ] || continue   # o quadro mostra também as sem PR
+  elif [ -n "$amplo" ]; then [ -n "$todas" ] || [ "$fase" != concluida ] || continue   # o quadro mostra também as sem PR
   else [ -f "$d/prs" ] || continue; [ -n "$todas" ] || [ "$fase" != concluida ] || continue; fi
   prs="$(cat "$d/prs" 2>/dev/null || true)"
   urls="$(echo "$prs" | grep -oE "$URL_RE" || true)"
@@ -139,12 +148,11 @@ for d in "$ESTADO"/*/; do
   }' >> "$T/demandas.jsonl"
 done
 jq -s 'sort_by(.slug)' "$T/demandas.jsonl" > "$T/demandas.json"
-if [ -z "$quadro" ] && [ "$(jq length "$T/demandas.json")" = 0 ]; then
+so_painel=""
+if [ -z "$quadro" ] && [ -z "$psaida" ] && [ "$(jq --arg s "$slug" '[.[] | select(.arquivoPrs or $s != "")] | length' "$T/demandas.json")" = 0 ]; then
   echo "nenhuma demanda com PRs (concluídas só com --todas)"
-  if [ -z "$slug" ] && [ -z "$json" ] && [ "${ORQ_PAINEL:-1}" != 0 ]; then
-    echo '{"demandas":[]}' > "$T/vazia.json"; "$AQUI/orq-painel" --analise "$T/vazia.json" >/dev/null 2>&1 || true
-  fi
-  exit 0
+  [ -n "$painel" ] || exit 0
+  so_painel=1   # segue só para regravar o painel (com as demandas sem PR)
 fi
 
 # --- a fila do flow (orq-fila), em paralelo com o GitHub ----------------------
@@ -206,7 +214,7 @@ done
 # Ex.: rodada de STG aberta por outra pessoa na nossa branch. O item da fila casou pelo outro PR do
 # par; deste só se busca url e autor do GitHub, para o link e o ⚠ de PR de outra pessoa.
 echo '{}' > "$T/extras.json"
-if [ -n "$quadro" ]; then
+if [ -n "$amplo" ]; then
   jq -c --slurpfile f "$T/fila.json" '
     ($f[0].repos // {}) as $fr
     | [ .[] | .slug as $s | .refs as $refs
@@ -214,17 +222,18 @@ if [ -n "$quadro" ]; then
         | ([$refs[] | select(.repo == $r)][0].owner) as $o
         | ($fr[$r].itens // [])[]
         | select([.hml, .prod, .review] | map(select(. != null)) | any(. as $x | $refs | any(.repo == $r and .number == $x)))
-        | (.hml, .prod) | select(. != null) | . as $n
+        | ((.hml | select(. != null) | {n: ., papel: "STG"}), (.prod | select(. != null) | {n: ., papel: "PRD"})) | .n as $n | .papel as $pp
         | select($refs | any(.repo == $r and .number == $n) | not)
-        | {slug: $s, owner: $o, repo: $r, number: $n} ] | unique' "$T/demandas.json" > "$T/extras.lista" 2>/dev/null || echo '[]' > "$T/extras.lista"
+        | {slug: $s, owner: $o, repo: $r, number: $n, papel: $pp} ] | unique' "$T/demandas.json" > "$T/extras.lista" 2>/dev/null || echo '[]' > "$T/extras.lista"
   for r in $(jq -r '[.[] | "\(.owner)/\(.repo)"] | unique[]' "$T/extras.lista"); do
     nums="$(jq -r --arg r "$r" '[.[] | select("\(.owner)/\(.repo)" == $r) | .number] | unique[]' "$T/extras.lista")"
     # shellcheck disable=SC2086
-    parte="$(gql "$(consulta "${r%%/*}" "${r##*/}" 'number url author{login}' $nums)" 2>/dev/null)" || continue
+    parte="$(gql "$(consulta "${r%%/*}" "${r##*/}" 'number url state author{login}' $nums)" 2>/dev/null)" || continue
     jq -c --arg r "${r##*/}" --argjson d "$(echo "$parte" | jq -c '.data.r')" --slurpfile l "$T/extras.lista" '
       reduce ($l[0][] | select(.repo == $r)) as $x (.;
         ($d["p\($x.number)"] // null) as $p
-        | if $p == null then . else .[$x.slug] += [{repo: $r, number: $x.number, url: $p.url, autor: ($p.author.login // null), extra: true}] end)' \
+        | if $p == null then . else .[$x.slug] += [{repo: $r, number: $x.number, url: $p.url, state: ($p.state // null),
+                                                    papel: $x.papel, autor: ($p.author.login // null), extra: true}] end)' \
       "$T/extras.json" > "$T/x" && mv "$T/x" "$T/extras.json"
   done
 fi
@@ -259,42 +268,31 @@ jq -n --slurpfile dem "$T/demandas.json" --slurpfile dados "$T/dados.json" --slu
   '{agora: $agora, demandas: $dem[0], dados: $dados[0], falhas: $falhas[0], topo: $topo[0], cache: $cache[0], fila: $fila[0], extras: $extras[0]}' > "$T/entrada.json"
 
 jq -L "$AQUI" 'include "orq-prs"; analisar' "$T/entrada.json" > "$T/analise.json"
-if [ -n "$json" ]; then cat "$T/analise.json"; exit 0; fi
-if [ -n "$quadro" ]; then
-  # o que só existe nos arquivos da demanda: última mudança (historico), a nota do `orq nota`,
-  # o card do `orq card`, o teste em STG do `orq stg` e o resumo.md do líder (o resumão)
-  for s in $(jq -r '.[].slug' "$T/demandas.json"); do
-    d="$ESTADO/$s"
-    ult="$(tail -n1 "$d/historico" 2>/dev/null | cut -c1-19)"
-    mud="$( [ -n "$ult" ] && date -j -f "%Y-%m-%d %H:%M:%S" "$ult" +%s 2>/dev/null || date -d "$ult" +%s 2>/dev/null || echo null)"
-    nota=""; nota_em=null
-    if [ -s "$d/nota" ]; then nota="$(head -n1 "$d/nota")"; nota_em="$(stat -f %m "$d/nota" 2>/dev/null || stat -c %Y "$d/nota")"; fi
-    card="$(head -n1 "$d/card" 2>/dev/null || true)"
-    # o teste em STG do `orq stg` (resultado na 1ª linha, data na 2ª, resumo na 3ª; a hora vale pelo mtime)
-    stg=""; stg_em=null
-    if [ -s "$d/teste-stg" ]; then stg="$(head -n1 "$d/teste-stg")"; stg_em="$(stat -f %m "$d/teste-stg" 2>/dev/null || stat -c %Y "$d/teste-stg")"; fi
-    jq -nc --arg s "$s" --argjson m "${mud:-null}" --arg n "$nota" --argjson ne "$nota_em" --arg c "$card" \
-      --arg st "$stg" --argjson se "$stg_em" \
-      --rawfile r "$( [ -f "$d/resumo.md" ] && echo "$d/resumo.md" || echo /dev/null)" --argjson tem "$( [ -f "$d/resumo.md" ] && echo true || echo false)" \
-      '{slug: $s, mudou: $m, nota: (if $n == "" then null else {texto: $n, em: $ne} end),
-        card: (if $c == "" then null else $c end), resumo: (if $tem then $r else null end),
-        stg: (if $st == "" then null else {resultado: $st, em: $se} end)}'
-  done | jq -s 'map({key: .slug, value: .}) | from_entries' > "$T/locais.json"
+# a saída do `orq prs` sem --quadro continua só com as demandas que têm o arquivo `prs`
+jq --arg s "$slug" '.demandas |= map(select(.arquivoPrs != false or $s != ""))' "$T/analise.json" > "$T/analise.prs.json"
+if [ -n "$amplo" ]; then
+  locais_json "$ESTADO" $(jq -r '.[].slug' "$T/demandas.json") > "$T/locais.json"
   aprovacoes "$T/analise.json" > "$T/aprovacao.json"
+fi
+if [ -n "$psaida" ]; then
+  mkdir -p "$psaida"; cp "$T/analise.json" "$psaida/analise.json"; cp "$T/aprovacao.json" "$psaida/aprovacoes.json"; exit 0
+fi
+if [ -n "$json" ]; then cat "$T/analise.prs.json"; exit 0; fi
+if [ -n "$so_painel" ]; then :
+elif [ -n "$quadro" ]; then
   jq -r -L "$AQUI" --slurpfile cfg "$CONFIG" --slurpfile loc "$T/locais.json" --slurpfile apr "$T/aprovacao.json" \
     --argjson recados "$recados" 'include "orq-quadro"; quadro($cfg[0]; $loc[0]; $apr[0]; {recados: $recados})' "$T/analise.json"
 else
-  jq -r -L "$AQUI" 'include "orq-prs"; markdown' "$T/analise.json"
+  jq -r -L "$AQUI" 'include "orq-prs"; markdown' "$T/analise.prs.json"
 fi
 # cache só numa execução completa: com slug ou repo que falhou, o "desde" não avança, senão
 # a próxima execução perderia o que mudou nas demandas/repos que esta não viu
-if [ -z "$slug" ] && [ "$(jq length "$T/falhas.json")" = 0 ]; then
+if [ -z "$slug" ] && [ -z "$so_painel" ] && [ "$(jq length "$T/falhas.json")" = 0 ]; then
   jq '.cacheNovo' "$T/analise.json" > "$T/cache.novo" && mv "$T/cache.novo" "$CACHE"
 fi
 # execução completa regrava o painel com a análise já feita, sem nova chamada ao GitHub
 # (repo em falha: o painel mantém o dado anterior daquela demanda)
-if [ -z "$slug" ] && [ "${ORQ_PAINEL:-1}" != 0 ]; then
-  # o quadro também lista demandas sem arquivo `prs`; o painel recebe o mesmo recorte do `orq prs`
-  jq '.demandas |= map(select(.arquivoPrs != false))' "$T/analise.json" > "$T/analise.painel.json"
-  "$AQUI/orq-painel" --analise "$T/analise.painel.json" >/dev/null 2>&1 || echo "orq prs: o painel não foi regravado (rode: orq painel)" >&2
+if [ -n "$painel" ]; then
+  "$AQUI/orq-painel" --analise "$T/analise.json" --aprovacoes "$T/aprovacao.json" >/dev/null 2>&1 \
+    || echo "orq prs: o painel não foi regravado (rode: orq painel)" >&2
 fi
