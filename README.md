@@ -18,9 +18,11 @@ claude --plugin-dir <raiz>/.orquestra     # e então: /orquestra:orquestrador
 ```
 
 Comandos da mecânica: `scripts/orq ajuda`. Status dos PRs das demandas (merge, conflito, eventos do flow,
-alertas): `scripts/orq prs`, ou `/orquestra:demandas-prs`; só lê e dispensa o herdr. Painel HTML local para bater o olho (o que é, o que foi feito, arquivos e PRs de cada demanda):
-`scripts/orq painel [--abrir]` gera `demandas/painel.html` e `demandas/<slug>/resumo.html`; `nova`, `estado` e
-`fechar` o regravam sozinhos com dados locais, e `orq prs` com os PRs já lidos. Demandas criadas antes dos rótulos atuais:
+alertas): `scripts/orq prs`, ou `/orquestra:demandas-prs`; só lê e dispensa o herdr. Painel HTML local para bater o olho: o quadro agrupado por quem tem a vez (você, cada revisor, CS, líderes,
+seguradas, podem fechar), com o mesmo cálculo do `orq prs --quadro`, e uma página por demanda (o que é, o que foi
+feito, arquivos e PRs): `scripts/orq painel [--local] [--abrir]` gera `demandas/painel.html` e
+`demandas/<slug>/resumo.html`; `nova`, `estado`, `fechar` e `segurar` o regravam sozinhos com dados locais, e
+`orq prs` com os PRs já lidos. `scripts/orq segurar <slug> [motivo]` (ou `-` para soltar) põe a demanda em "Seguradas". Demandas criadas antes dos rótulos atuais:
 `scripts/orq rotular` reaplica os nomes na lista de agentes do herdr. O quadro das demandas (situação, próximo passo e
 quem, recados por pessoa, decisões): `scripts/orq prs --quadro`, ou `/orquestra:demandas-prs`; estado e vez vêm da fila do
 `/jp:flow` (cache de 15 min em `demandas/.fila/`), pessoas e TTL em `config/pessoas.json`. O `orq esperar` do

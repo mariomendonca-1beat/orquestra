@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # orq-painel — o `orq painel`: gera demandas/painel.html (índice) e demandas/<slug>/resumo.html
-# (uma página por demanda), autocontidos, a partir dos arquivos das demandas e da análise do
-# `orq prs`. Só lê o GitHub (via orq-prs) quando roda sem --local/--analise.
-#   --local          não chama o GitHub: PRs da última análise boa (demandas/.painel-prs.json)
-#   --analise <arq>  usa a análise já feita pelo orq-prs (o `orq prs` chama assim)
+# (uma página por demanda), autocontidos. O índice é o quadro do `orq prs --quadro` (mesmo cálculo,
+# orq-quadro.jq `modelo`), agrupado por quem tem a vez. Só lê o GitHub (via orq-prs) sem --local/--analise.
+#   --local          não chama o GitHub nem a fila: a última análise boa (demandas/.painel-quadro.json
+#                    e .painel-prs.json), com fase, nota, card, teste em STG e segurada lidos agora
+#   --analise <arq> [--aprovacoes <arq>]  usa a análise já feita pelo orq-prs (o `orq prs` chama assim)
 #   --abrir          abre o índice no navegador (open)
 # Chamado pelo orq, que exporta ORQ_RAIZ e ORQ_ESTADO. Compatível com o bash 3.2 do macOS.
 set -euo pipefail
@@ -11,18 +12,22 @@ set -euo pipefail
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # prefixo e língua do plugin instalado, lidos pelos .jq (env.ORQ_JP_*)
 . "$AQUI/orq-plugin.sh"; plugin_ler
+. "$AQUI/orq-locais.sh"
 export ORQ_JP_PREFIXO="$PLUGIN_PREFIXO" ORQ_JP_INGLES="$PLUGIN_INGLES"
 RAIZ="${ORQ_RAIZ:?orq-painel roda pelo orq (orq painel)}"
 ESTADO="${ORQ_ESTADO:?orq-painel roda pelo orq (orq painel)}"
 CACHE="$ESTADO/.painel-prs.json"
+CACHEQ="$ESTADO/.painel-quadro.json"   # {analise, aprovacoes}: o recorte do quadro da última leitura
+CONFIG="${ORQ_CONFIG:-$AQUI/../config/pessoas.json}"
 
 die() { echo "orq painel: $*" >&2; exit 1; }
 
-modo=gh; analise=""; abrir=""
+modo=gh; analise=""; aprov=""; abrir=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --local) modo=local ;;
     --analise) [ $# -ge 2 ] || die "--analise exige um arquivo"; modo=analise; analise="$2"; shift ;;
+    --aprovacoes) [ $# -ge 2 ] || die "--aprovacoes exige um arquivo"; aprov="$2"; shift ;;
     --abrir) abrir=1 ;;
     *) die "uso: orq painel [--local] [--abrir]" ;;
   esac
@@ -37,10 +42,11 @@ trap 'rm -rf "$T"' EXIT
 
 aviso=""
 case "$modo" in
-  analise) cp "$analise" "$T/nova.json" ;;
+  analise) cp "$analise" "$T/nova.json"
+           if [ -n "$aprov" ] && jq -e . "$aprov" >/dev/null 2>&1; then cp "$aprov" "$T/apr.json"; fi ;;
   gh)
-    if ORQ_PAINEL=0 "$AQUI/orq-prs" --json > "$T/nova.json" 2>"$T/prs.err"; then
-      jq -e .demandas "$T/nova.json" >/dev/null 2>&1 || echo '{"demandas":[]}' > "$T/nova.json"   # "nenhuma demanda com PRs"
+    if ORQ_PAINEL=0 "$AQUI/orq-prs" --painel-saida "$T/saida" 2>"$T/prs.err" >/dev/null; then
+      cp "$T/saida/analise.json" "$T/nova.json"; cp "$T/saida/aprovacoes.json" "$T/apr.json" 2>/dev/null || true
     else
       aviso="GitHub não respondeu ($(tail -n1 "$T/prs.err" 2>/dev/null)); PRs da última leitura boa"
       echo '{"demandas":[]}' > "$T/nova.json"
@@ -48,13 +54,14 @@ case "$modo" in
   local) echo '{"demandas":[]}' > "$T/nova.json" ;;
 esac
 jq -e . "$T/nova.json" >/dev/null 2>&1 || die "análise inválida em $analise"
+[ -s "$T/apr.json" ] || echo '{}' > "$T/apr.json"
 [ -f "$CACHE" ] && jq -e '.demandas | type == "object"' "$CACHE" >/dev/null 2>&1 && cp "$CACHE" "$T/cache.json" || echo '{"demandas":{}}' > "$T/cache.json"
 
 # por demanda: a análise nova vale se nenhum repo dela falhou; senão fica a anterior (se houver),
 # marcada como velha; demandas que saíram da análise (concluídas) mantêm a última leitura
 jq -n --slurpfile n "$T/nova.json" --slurpfile c "$T/cache.json" '
   ($n[0].geradoEm // now | floor) as $em
-  | { demandas: ($c[0].demandas + ([ $n[0].demandas[]
+  | { demandas: ($c[0].demandas + ([ $n[0].demandas[] | select(.arquivoPrs != false)
         | . as $d | ([.repos[]? | select(.falhou)] | length > 0) as $falhou
         | if $falhou and $c[0].demandas[$d.slug] != null then {key: .slug, value: ($c[0].demandas[$d.slug] + {falhou: true})}
           elif $falhou then empty   # nunca lida com sucesso: fica nos links locais, sem hora de leitura
@@ -64,6 +71,39 @@ if [ "$modo" != local ] && [ -z "$aviso" ]; then
   falhos="$(jq -r '[.demandas[]?.repos[]? | select(.falhou) | .repo] | unique | join(", ")' "$T/nova.json")"
   [ -z "$falhos" ] || aviso="GitHub não respondeu para $falhos; essas demandas mostram a última leitura boa"
 fi
+
+# --- o recorte do quadro (índice) ----------------------------------------------
+# a leitura nova vale; demanda com repo em falha fica com a leitura anterior dela (marcada); --local
+# usa a última. Fase e demandas vêm sempre dos arquivos: concluída sai, nova entra sem PR.
+[ -f "$CACHEQ" ] && jq -e '.analise.demandas | type == "array"' "$CACHEQ" >/dev/null 2>&1 && cp "$CACHEQ" "$T/cq.json" \
+  || echo '{"analise":{"demandas":[]},"aprovacoes":{}}' > "$T/cq.json"
+if [ "$modo" = local ] || { [ "$modo" = gh ] && [ -n "$aviso" ] && ! jq -e '.demandas | length > 0' "$T/nova.json" >/dev/null 2>&1; }; then
+  cp "$T/cq.json" "$T/q.json"
+else
+  jq -n --slurpfile n "$T/nova.json" --slurpfile c "$T/cq.json" --slurpfile apr "$T/apr.json" '
+    ($c[0].analise) as $v
+    | {analise: ($n[0] | .demandas |= map(. as $d
+          | if any(.repos[]?; .falhou) and any($v.demandas[]; .slug == $d.slug)
+            then ([$v.demandas[] | select(.slug == $d.slug)][0] + {velho: true}) else . end)
+          | .extras = (($n[0].extras // {}) + ([.demandas[] | select(.velho) | .slug as $s | {key: $s, value: ($v.extras[$s] // [])}] | from_entries))),
+       aprovacoes: ($c[0].aprovacoes + $apr[0])}' > "$T/q.json"
+  cp "$T/q.json" "$CACHEQ.tmp.$$" && mv "$CACHEQ.tmp.$$" "$CACHEQ"
+fi
+: > "$T/fases"
+for d in "$ESTADO"/*/; do [ -f "$d/estado" ] && printf '%s %s\n' "$(basename "$d")" "$(head -n1 "$d/estado")" >> "$T/fases"; done
+jq -R -s 'split("\n") | map(select(length > 0) | split(" ") | {key: .[0], value: .[1]}) | from_entries' "$T/fases" > "$T/fases.json"
+jq --slurpfile f "$T/fases.json" '
+  $f[0] as $f
+  | .analise.demandas |= ( map(select($f[.slug] != null and $f[.slug] != "concluida") | .fase = $f[.slug])
+      + [ $f | to_entries[] | select(.value != "concluida") | .key as $s
+          | select(any($ARGS.named.ds[]; . == $s) | not)
+          | {slug: $s, fase: .value, arquivoPrs: false, refs: [], prs: [], repos: [], ignoradas: []} ] )' \
+  --argjson ds "$(jq -c '[.analise.demandas[].slug]' "$T/q.json")" "$T/q.json" > "$T/q2.json"
+locais_json "$ESTADO" $(jq -r '.analise.demandas[].slug' "$T/q2.json") > "$T/qloc.json"
+jq -L "$AQUI" --slurpfile cfg "$CONFIG" --slurpfile loc "$T/qloc.json" \
+  'include "orq-quadro"; .aprovacoes as $apr | .analise | modelo($cfg[0]; $loc[0]; $apr)' "$T/q2.json" > "$T/modelo.json"
+jq --slurpfile q "$T/q2.json" '.demandas |= map(.slug as $s | .velho = any($q[0].analise.demandas[]; .slug == $s and .velho == true))' \
+  "$T/modelo.json" > "$T/m2.json" && mv "$T/m2.json" "$T/modelo.json"
 
 # --- dados locais -------------------------------------------------------------
 
@@ -86,9 +126,9 @@ jq -s . "$T/local.jsonl" > "$T/local.json"
 # --- render: "caminho\0html\0" por página; cada uma gravada por troca atômica --------------
 # (duas gerações simultâneas: cada página fica inteira; vence a que termina por último)
 
-jq -nj -L "$AQUI" --slurpfile local "$T/local.json" --slurpfile prs "$T/prs.json" \
-  --arg aviso "$aviso" --argjson agora "$(date +%s)" \
-  'include "orq-painel"; paginas($local[0]; $prs[0].demandas; $aviso; $agora)' > "$T/paginas"
+jq -nj -L "$AQUI" --slurpfile local "$T/local.json" --slurpfile prs "$T/prs.json" --slurpfile mq "$T/modelo.json" --slurpfile cfg "$CONFIG" \
+  --arg aviso "$aviso" --argjson agora "$(date +%s)" --arg modo "$modo" \
+  'include "orq-painel"; paginas($local[0]; $prs[0].demandas; $mq[0]; $cfg[0]; $aviso; $agora; $modo)' > "$T/paginas"
 while IFS= read -r -d '' f && IFS= read -r -d '' html; do
   dest="$ESTADO/$f"
   [ -d "$(dirname "$dest")" ] || continue

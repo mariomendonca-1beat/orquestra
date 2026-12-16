@@ -339,7 +339,7 @@ externos="$(cat "$EP"/painel.html "$EP"/*/resumo.html | grep -oE '(src|href)="[^
 igual "nenhum recurso externo além de links do GitHub" "$externos" ""
 contem "card linka a página da demanda" "$I" 'href="d-conflito/resumo.html"'
 contem "página volta ao índice" "$PC" 'href="../painel.html"'
-contem "sem resumo.md cai no título do brief" "$I" "Título do brief"
+contem "sem resumo.md cai no título do brief" "$PC" "Título do brief"
 PV="$EP/d-semval/resumo.html"
 contem "alerta na página da demanda" "$PV" "PRD aberto sem <code>validado</code>"
 contem "conflito na página da demanda" "$PC" "⚠ CONFLITO"
@@ -351,11 +351,11 @@ contem "resumo.md: o que foi feito" "$PP" "Corrigimos o <code>filtro</code>."
 contem "texto escapado" "$PP" "Filtro &lt;script&gt;alert(1)&lt;/script&gt; quebrado"
 naocontem "nada de script vindo do resumo" "$PP" "<script>alert"
 contem "nota de várias linhas fica numa entrada só" "$PP" "https://x/1 · https://x/2"
-contem "mudou em vem do histórico" "$I" "mudou 02/11 11:30"
-contem "spec-pronto é com você" "$I" '<span class="quem q-você">você</span>aprovar ou ajustar o spec'
+contem "mudou em vem do histórico" "$PP" "mudou 02/11 11:30"
 contem "concluídas recolhidas" "$I" 'Concluídas (1)'
 grep -qw 80 "$STUB_DIR/gh-calls" && nok "concluída não vai ao GitHub" || ok "concluída não vai ao GitHub"
-contem "hora da leitura dos PRs" "$I" "PRs lidos em"
+contem "hora da medição" "$I" "medido $(date +%d/%m)"
+[ -s "$EP/.painel-quadro.json" ] && ok "guarda o recorte do quadro" || nok "sem .painel-quadro.json"
 [ -s "$EP/.painel-prs.json" ] && ok "guarda a última leitura boa" || nok "sem .painel-prs.json"
 
 contem "lista do resumo.md vira lista" "$EP/d-semval/resumo.html" "<p>Intro</p><ul><li>item a</li><li>item <code>b</code></li></ul>"
@@ -642,6 +642,67 @@ out="$(oc q-desat https://masteringflow.co/engineering/qa?plan=QA-56)"; tem "gra
 deve_falhar "recusa url de fora" "fora do masteringflow" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card q-val https://example.com/x
 deve_falhar "recusa demanda inexistente" "não existe" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card nao-tem https://masteringflow.co/engineering/qa?plan=QA-1
 out="$(oc q-desat -)"; tem "apaga" "card apagado"; [ ! -e "$EQ/q-desat/card" ] && ok "arquivo apagado" || nok "card não apagado"
+
+echo "painel = quadro (agrupado por dono da vez)"
+pq() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
+  GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" ORQ_PLUGINS_JSON="$T/plugins.json" ORQ_PAINEL=1 "$ORQ" painel "$@"; }
+IQ="$EQ/painel.html"
+# a seção (id) em que a linha da demanda está: cada <article> numa linha; a <section> abre na linha do 1º
+# (as concluídas, recolhidas no fim, não contam)
+secao_de() { awk -v s="$1" '/^<details class="concl"/ { exit }
+  { i = index($0, "href=\"" s "/resumo.html\""); p = (i ? substr($0, 1, i) : $0)
+    while (match(p, /<section class="vez[^>]*id="vez-[^"]*"/)) { t = substr(p, RSTART, RLENGTH); sub(/.*id="/, "", t); sec = substr(t, 1, length(t) - 1); p = substr(p, RSTART + RLENGTH) }
+    if (i) { print sec; exit } }' "$IQ"; }
+linha_p() { grep -F "href=\"$1/resumo.html\"" "$IQ" | head -n1; }
+estado_p() { linha_p "$1" | sed -nE 's/.*<span class="est [^"]*">([^<]*)<.*/\1/p'; }
+oq="$(quadro 2>&1)"; out="$(pq 2>&1)" && ok "painel roda com a fila" || nok "painel: $out"
+igual "spec pronto é com você" "$(secao_de q-spec)" vez-voce
+igual "✋ sim fica com você" "$(secao_de q-val)" vez-voce
+igual "⚠ ver (PR de outra pessoa) fica com você" "$(secao_de q-alheio)" vez-voce
+igual "deploy do Igor fica com o Igor" "$(secao_de q-dep)" vez-pessoa-igor
+igual "validar fica com o CS" "$(secao_de q-teste)" vez-cs
+igual "vários donos: a seção do primeiro passo" "$(secao_de q-front)" vez-cs
+linha_p q-front | grep -qF '<span class="dono outro">Guilherme</span>' && ok "os outros donos viram selo" || nok "selo: $(linha_p q-front)"
+igual "implementando fica com os líderes" "$(secao_de q-impl)" vez-lider
+igual "tudo em Espera vai para Seguradas" "$(secao_de q-segue)" vez-seg
+igual "tudo em PRD vai para Podem fechar" "$(secao_de q-fechado)" vez-fechar
+linha_p q-fechado | grep -qF "orq fechar q-fechado" && ok "pode fechar traz o comando" || nok "fechar: $(linha_p q-fechado)"
+dif=""
+for s in $(echo "$oq" | sed -nE 's/^\| (\[)?(q-[a-z]+).*/\2/p'); do
+  eq="$(echo "$oq" | grep -E "^\| \[?$s[] ]" | head -n1 | cut -d'|' -f3 | sed 's/^ *//; s/ *$//')"
+  [ "$(estado_p "$s")" = "$eq" ] || dif="$dif $s(painel '$(estado_p "$s")' × quadro '$eq')"
+done
+igual "estado no fluxo igual ao do quadro em todas as demandas" "$dif" ""
+igual "uma linha por demanda" "$(grep -c '<article class="row' "$IQ")" "$(echo "$oq" | grep -cE '^\| \[?q-')"
+grep -qF 'href="#vez-voce"><span>✋</span> Com você <b>3</b>' "$IQ" && ok "contador por dono com âncora" || nok "contador: $(grep -o '<nav class="cnts">.\{0,300\}' "$IQ")"
+linha_p q-teste | grep -qF 'href="https://github.com/o/r/pull/250"' && ok "pílula linka o PR" || nok "link do PR: $(linha_p q-teste)"
+linha_p q-teste | grep -qF '<b>STG</b> #250 <i>merjado</i>' && ok "pílula com papel e situação" || nok "pílula: $(linha_p q-teste)"
+linha_p q-dep | grep -qF 'href="https://masteringflow.co/engineering/qa?plan=QA-56"' && ok "link do card" || nok "card: $(linha_p q-dep)"
+linha_p q-val | grep -q 'class="row alerta"' && ok "risco de PRD pinta a linha" || nok "alerta: $(linha_p q-val)"
+grep -qF 'rodar <code>/deploy production</code>' "$EQ/q-dep/resumo.html" && ok "página da demanda: o próximo passo do quadro" || nok "detalhe q-dep"
+externos="$(cat "$IQ" | grep -oE '(src|href)="[^"]*"' | grep -E '"(https?:)?//' | grep -vE 'https://(github\.com|masteringflow\.co)/' || true)"
+igual "nada externo além de GitHub e card" "$externos" ""
+
+echo "segurar"
+os() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PAINEL=0 "$ORQ" segurar "$@" 2>&1; }
+out="$(os q-desat "esperando o cliente")"; tem "segura" "q-desat: segurada (esperando o cliente)"
+igual "grava o motivo" "$(cat "$EQ/q-desat/segurada")" "esperando o cliente"
+rm -f "$STUB_DIR"/gh-*; pq --local >/dev/null 2>&1
+igual "segurada vai para Seguradas" "$(secao_de q-desat)" vez-seg
+linha_p q-desat | grep -qF "⏸ segurada: esperando o cliente" && ok "linha mostra o motivo" || nok "motivo: $(linha_p q-desat)"
+[ ! -e "$STUB_DIR/gh-calls" ] && ok "--local não chama o GitHub" || nok "--local chamou o GitHub"
+out="$(quadro 2>&1)"; tem_l "quadro marca a segurada" q-desat "⏸ segurada: esperando o cliente"
+out="$(os q-desat -)"; tem "solta" "q-desat: solta"
+[ ! -e "$EQ/q-desat/segurada" ] && ok "arquivo apagado" || nok "segurada não apagada"
+pq --local >/dev/null 2>&1; igual "solta volta ao dono da vez" "$(secao_de q-desat)" vez-pessoa-guilherme
+out="$(os q-desat)"; tem "sem motivo também segura" "q-desat: segurada"
+pq --local >/dev/null 2>&1; igual "sem motivo: Seguradas" "$(secao_de q-desat)" vez-seg
+os q-desat - >/dev/null
+deve_falhar "segurar demanda inexistente" "não existe" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" segurar nao-tem
+echo concluida > "$EQ/q-impl/estado"; pq --local >/dev/null 2>&1
+igual "--local tira a concluída do quadro" "$(secao_de q-impl)" ""
+grep '^<details class="concl"' "$IQ" | grep -qF 'href="q-impl/resumo.html"' && ok "e a põe nas concluídas" || nok "concluídas"
+echo implementando > "$EQ/q-impl/estado"
 
 echo "github no esperar"
 ogh() { env ORQ_ESTADO="$EQ" ORQ_RAIZ="$ORQ_RAIZ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \

@@ -451,6 +451,21 @@ cmd_nota() {
   else printf '%s\n' "$(echo "$texto" | tr '\n' ' ' | sed 's/ *$//')" > "$d/nota"; echo "$slug: nota gravada"; fi
 }
 
+# segura a demanda (pedido do usuário): o painel a põe em "Seguradas" e o quadro marca "⏸ segurada".
+# O arquivo <demanda>/segurada guarda o motivo (pode ser vazio); `-` solta.
+cmd_segurar() {
+  [ $# -ge 1 ] || die "uso: orq segurar <slug> [motivo]  (ou: orq segurar <slug> -  para soltar)"
+  local slug="$1" motivo="${2:-}" d
+  exigir_demanda "$slug"; d="$(dir_demanda "$slug")"
+  if [ "$motivo" = - ]; then
+    if [ -f "$d/segurada" ]; then rm -f "$d/segurada"; echo "$slug: solta"; else echo "$slug: não estava segurada"; fi
+  else
+    printf '%s\n' "$(echo "$motivo" | tr '\n' ' ' | sed 's/ *$//')" > "$d/segurada"
+    echo "$slug: segurada${motivo:+ ($motivo)}"
+  fi
+  painel_local
+}
+
 # o card da demanda no masteringflow (kanban) ou, sem card, o QA plan; o quadro põe o link no slug
 CARD_RE='^https://(www\.)?masteringflow\.co/(kanban\?task=[A-Za-z0-9-]+|engineering/qa\?plan=QA-[0-9]+)$'
 cmd_card() {
@@ -716,9 +731,10 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
   orq status [slug]                   fases e estado vivo dos agentes
   orq prs [slug] [--todas] [--json]   PRs das demandas no GitHub: merge, conflito, eventos,
                                       alertas e próximo passo (só lê; dispensa o herdr)
-  orq painel [--local] [--abrir]      gera demandas/painel.html e uma página por demanda
-                                      (<slug>/resumo.html); --local não lê o GitHub (só lê;
-                                      dispensa o herdr). nova/estado/fechar regravam o local
+  orq painel [--local] [--abrir]      gera demandas/painel.html (o quadro agrupado por quem tem
+                                      a vez) e uma página por demanda (<slug>/resumo.html);
+                                      --local não lê o GitHub nem a fila (só lê; dispensa o
+                                      herdr). nova/estado/fechar/segurar regravam o local
   orq prs --quadro [--rapido]         o quadro das demandas (o /demandas-prs): situação, próximo
                                       passo e quem, recados por pessoa e decisões suas. Estado e
                                       vez vêm da fila do /jp:flow (cache de 15 min);
@@ -726,6 +742,7 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
   orq fila [--atualizar] [repo...]    idade do cache da fila do flow; --atualizar roda a fila
   orq nota <slug> "<texto>" | -       contexto que não está no GitHub, mostrado no quadro
   orq card <slug> [<url> | -]          link do card do kanban (ou do QA plan) da demanda, no quadro
+  orq segurar <slug> [motivo] | -     segura a demanda (painel: "Seguradas"; quadro: ⏸); - solta
   orq stg <slug> prompt [--cliente X] prompt do subagent do teste em STG (só os critérios do spec)
   orq stg <slug> ok|achados|dispensado "<resumo>"   grava o resultado (o quadro mostra no estado 6);
                                       orq stg <slug> mostra o registro
@@ -742,8 +759,8 @@ EOF
 
 main() {
   local sub="${1:-ajuda}"; shift || true
-  # `prs`, `painel`, `nota`, `card`, `stg` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
-  case "$sub" in prs|painel|nota|card|stg|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
+  # `prs`, `painel`, `nota`, `card`, `segurar`, `stg` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
+  case "$sub" in prs|painel|nota|card|segurar|stg|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
   command -v jq >/dev/null || die "precisa do jq"
   plugin_ler
   RAIZ="$(achar_raiz)"
@@ -757,7 +774,7 @@ main() {
     fila)
       if [ "${1:-}" = --atualizar ]; then shift; ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-fila" --atualizar "$@" >/dev/null || true; fi
       ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-fila" --idade "$@" ;;
-    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|stg) "cmd_$sub" "$@" ;;
+    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|segurar|stg) "cmd_$sub" "$@" ;;
     plugin-diario) cmd_plugin_diario "$@" ;;
     ajuda|-h|--help) ajuda ;;
     *) die "comando desconhecido '$sub' (orq ajuda)" ;;

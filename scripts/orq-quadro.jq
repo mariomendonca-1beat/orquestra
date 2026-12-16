@@ -1,9 +1,11 @@
 # Lógica pura do quadro (`orq prs --quadro`): recebe a análise do orq-prs.jq (com a fila do flow
 # já cruzada em cada repo) e devolve o markdown do quadro. Uso:
 #   jq -r -L scripts 'include "orq-quadro"; quadro($cfg; $locais; $aprovacoes; $opts)' analise.json
+# O `orq painel` usa o mesmo cálculo: modelo($cfg; $locais; $aprovacoes) devolve o quadro estruturado.
 #   $cfg        — config/pessoas.json
 #   $locais     — {slug: {mudou, nota: {texto, em} | null, card: url | null, resumo: texto | null,
-#                  stg: {resultado: ok|achados|dispensado, em} | null}}
+#                  stg: {resultado: ok|achados|dispensado, em} | null, segurada: {motivo, em} | null}}
+#                  (montado por scripts/orq-locais.sh)
 #   $aprovacoes — {"repo#n": true|false}: aprovado_desatualizado só por merge da base (patch-id igual)
 #   $opts       — {recados: bool}: os Recados prontos e as Decisões pendentes só saem com --recados
 #
@@ -159,6 +161,22 @@ def linha_resumo:
     | if . == null then null else corta(RESUMO_MAX) end
   end;
 
+# a seção do painel: segurada (orq segurar, ou tudo em Espera) · pode fechar · com você · o dono do
+# primeiro passo (o alerta antes); os outros donos viram selo. Uma seção por demanda.
+def secao_vez($cfg):
+  ([.itens[] | select(.texto != null)]) as $its
+  | (([$its[] | select(.nivel == "alerta")] + $its) | map(select(.pessoa != null)) | first // null) as $p1
+  | ( if .segurada != null then {secao: "seg", dono: null}
+      elif .fechado then {secao: "fechar", dono: null}
+      elif .grupo == 0 then {secao: "voce", dono: $cfg.voce}
+      elif ($its | length) > 0 and all($its[]; .espera != null) then {secao: "seg", dono: null}
+      elif $p1 == null or $p1.pessoa == "?" then {secao: "outros", dono: null}
+      elif $p1.pessoa == $cfg.validacao then {secao: "cs", dono: $p1.pessoa}
+      elif $p1.pessoa == $cfg.lider then {secao: "lider", dono: $p1.pessoa}
+      else {secao: "pessoa", dono: $p1.pessoa} end ) as $s
+  | $s + {outros: ([$its[] | select(.pessoa != null and .pessoa != "?" and .pessoa != $s.dono) | .pessoa]
+                   | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end))};
+
 def demanda($cfg; $loc; $apr; $agora; $todas):
   . as $d
   | ($loc[$d.slug] // {}) as $l
@@ -238,10 +256,18 @@ def demanda($cfg; $loc; $apr; $agora; $todas):
         | ( if $p == "" and $fechado then "Pode fechar (`orq fechar \($d.slug)`)"
             elif $p == "" and ($d.prs | length) == 0 then ($itens | map(linha_item) | join(" · "))
             else $p end ) as $p
-        | [$p, $i, (if ($menos.state // null) == "6" then teste_stg($l.stg // null; $d.prs) else "" end),
+        | [(if $l.segurada then "⏸ segurada\(if ($l.segurada.motivo // "") != "" then ": \($l.segurada.motivo | corta(NOTA_MAX))" else "" end)" else "" end),
+           $p, $i, (if ($menos.state // null) == "6" then teste_stg($l.stg // null; $d.prs) else "" end),
            (if $nota then nota_curta($nota; $ultMud) else "" end)]
         | map(select(. != "")) | join(" · ") ),
-      nota: $nota, notaDecisao: $notaDecisao };
+      nota: $nota, notaDecisao: $notaDecisao,
+      # para o painel (spec painel-quadro): a seção por dono da vez e o que a linha mostra
+      segurada: ($l.segurada // null), fechado: $fechado, alerta: ([$itens[] | select(.nivel == "alerta")] | length > 0),
+      falhou: any($repos[]; .falha == true),
+      stg: (if ($menos.state // null) == "6" then teste_stg($l.stg // null; $d.prs) else null end),
+      notaCurta: (if $nota then nota_curta($nota; $ultMud) else null end),
+      infos: [ $repos[].infos[] | select(test("^fila de [0-9]+ min atrás: cache velho$") | not) ] | unique }
+  | . + secao_vez($cfg);
 
 def mudanca_txt($cfg):
   gsub("@(?<l>[A-Za-z0-9_-]+)"; (.l | pessoa_login($cfg)))
@@ -249,17 +275,41 @@ def mudanca_txt($cfg):
 
 def celula_md: gsub("\\|"; "\\|") | gsub("\n"; " ");
 
+# as demandas do quadro, na ordem dele (com você → esperando outros → em PRD)
+def demandas_quadro($cfg; $loc; $apr):
+  . as $a
+  # os PRs que a fila mostra e o arquivo `prs` não lista entram só para link e autor
+  | [ $a.demandas[] | .prs += ($a.extras[.slug] // []) | . as $d
+      | demanda($cfg; $loc; $apr; $a.geradoEm; $a.demandas) + {prs: $d.prs} ]
+  | sort_by([.grupo, -(.rank), -(.mudou)]);
+
+# a hora da fila do flow (a mais velha usada) e se algum repo caiu na heurística
+def fila_idade: [.demandas[].repos[] | select(.origem == "fila" and .filaIdade != null) | .filaIdade] | max // null;
+def fila_heur: [.demandas[].repos[] | select(.origem == "heuristica" and .filaMotivo != null)] | length > 0;
+
+# o quadro estruturado, para o `orq painel` (mesmo cálculo do markdown)
+def modelo($cfg; $loc; $apr):
+  . as $a
+  | demandas_quadro($cfg; $loc; $apr) as $ds
+  | (fila_idade) as $idade
+  | { geradoEm: $a.geradoEm, desde: $a.desde, filaEm: (if $idade != null then $a.geradoEm - $idade * 60 else null end),
+      filaIdade: $idade, heuristica: fila_heur,
+      mudancas: [($a.mudancas // [])[] | mudanca_txt($cfg)],
+      avisos: [[$a.demandas[].repos[].filaAvisos[]?] | unique[]],
+      pessoasPendentes: ([$ds[] | .itens[] | select(.texto != null and .pessoa != null and .pessoa != $cfg.voce and .pessoa != $cfg.lider and .pessoa != "?") | .pessoa]
+                         | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end)),
+      demandas: $ds };
+
 def quadro($cfg; $loc; $apr; $opts):
   . as $a
   | $a.geradoEm as $agora
   # os PRs que a fila mostra e o arquivo `prs` não lista entram só para link e autor
-  | [ $a.demandas[] | .prs += ($a.extras[.slug] // []) | demanda($cfg; $loc; $apr; $agora; $a.demandas) ] as $ds
-  | ($ds | sort_by([.grupo, -(.rank), -(.mudou)])) as $ds
+  | demandas_quadro($cfg; $loc; $apr) as $ds
   | ([$ds[] | .itens[] | select(.texto != null and .pessoa != null and .pessoa != $cfg.voce and .pessoa != $cfg.lider and .pessoa != "?")]) as $pend
   | ([$ds[].itens[] | select(.espera != null) | . as $e | .espera[] | {repo, n, rot: $e.rot}]) as $segura
   | ([$pend[].pessoa] | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end)) as $pessoas
-  | ([$a.demandas[].repos[] | select(.origem == "fila" and .filaIdade != null) | .filaIdade] | max // null) as $idade
-  | ([$a.demandas[].repos[] | select(.origem == "heuristica" and .filaMotivo != null)] | length > 0) as $heur
+  | ($a | fila_idade) as $idade
+  | ($a | fila_heur) as $heur
   | "# Demandas — \($agora | localtime | strftime("%d/%m %H:%M"))\(if $idade != null then " · fila do flow de \(($agora - $idade * 60) | hora)\(if $idade >= 15 then " (\($idade) min atrás)" else "" end)" else "" end)",
     "",
     ( if $a.desde == null then "Primeira consulta."
