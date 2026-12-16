@@ -335,7 +335,7 @@ I="$EP/painel.html"; PC="$EP/d-conflito/resumo.html"; PP="$EP/d-pronto/resumo.ht
 [ -s "$I" ] && [ -s "$PC" ] && [ -s "$EP/d-feita/resumo.html" ] && ok "índice e uma página por demanda" || nok "páginas não geradas"
 contem() { grep -qF -- "$3" "$2" && ok "$1" || nok "$1 — não achei em $(basename "$(dirname "$2")")/$(basename "$2"): $3"; }
 naocontem() { grep -qF -- "$3" "$2" && nok "$1 — achei: $3" || ok "$1"; }
-externos="$(cat "$EP"/painel.html "$EP"/*/resumo.html | grep -oE '(src|href)="[^"]*"' | grep -E '"(https?:)?//' | grep -v 'https://github.com/' || true)"
+externos="$(cat "$EP"/painel.html "$EP"/*/resumo.html | grep -oE '(src|href)="[^"]*"' | grep -E '"(https?:)?//' | grep -v 'https://github.com/' | grep -v '"http://127.0.0.1:' || true)"
 igual "nenhum recurso externo além de links do GitHub" "$externos" ""
 contem "card linka a página da demanda" "$I" 'href="d-conflito/resumo.html"'
 contem "página volta ao índice" "$PC" 'href="../painel.html"'
@@ -354,7 +354,13 @@ contem "nota de várias linhas fica numa entrada só" "$PP" "https://x/1 · http
 contem "mudou em vem do histórico" "$PP" "mudou 02/11 11:30"
 contem "concluídas recolhidas" "$I" 'Concluídas (1)'
 grep -qw 80 "$STUB_DIR/gh-calls" && nok "concluída não vai ao GitHub" || ok "concluída não vai ao GitHub"
-contem "hora da medição" "$I" "medido $(date +%d/%m)"
+contem "hora da medição no topo" "$I" '<b id="atualizado">atualizado às '
+contem "recarrega sozinha guardando a rolagem" "$I" "setInterval(()=>{if(!ocupado&&!document.hidden)recarregar()},150000)"
+contem "guarda rolagem e filtro" "$I" "JSON.stringify({y:scrollY,q:q.value})"
+contem "botão Atualizar agora" "$I" '<button id="atualizar" type="button">Atualizar agora</button>'
+contem "sem servidor (file://) o botão mostra o comando" "$I" "if(location.protocol==='file:'){document.getElementById('sem-servidor').hidden=false;return}"
+contem "e o comando está na página" "$I" 'Rode <code>orq painel</code> no terminal'
+contem "servido: POST /atualizar e recarrega" "$I" "fetch('/atualizar',{method:'POST'})"
 [ -s "$EP/.painel-quadro.json" ] && ok "guarda o recorte do quadro" || nok "sem .painel-quadro.json"
 [ -s "$EP/.painel-prs.json" ] && ok "guarda a última leitura boa" || nok "sem .painel-prs.json"
 
@@ -680,7 +686,7 @@ linha_p q-teste | grep -qF '<b>STG</b> #250 <i>merjado</i>' && ok "pílula com p
 linha_p q-dep | grep -qF 'href="https://masteringflow.co/engineering/qa?plan=QA-56"' && ok "link do card" || nok "card: $(linha_p q-dep)"
 linha_p q-val | grep -q 'class="row alerta"' && ok "risco de PRD pinta a linha" || nok "alerta: $(linha_p q-val)"
 grep -qF 'rodar <code>/deploy production</code>' "$EQ/q-dep/resumo.html" && ok "página da demanda: o próximo passo do quadro" || nok "detalhe q-dep"
-externos="$(cat "$IQ" | grep -oE '(src|href)="[^"]*"' | grep -E '"(https?:)?//' | grep -vE 'https://(github\.com|masteringflow\.co)/' || true)"
+externos="$(cat "$IQ" | grep -oE '(src|href)="[^"]*"' | grep -E '"(https?:)?//' | grep -vE 'https://(github\.com|masteringflow\.co)/|"http://127\.0\.0\.1:' || true)"
 igual "nada externo além de GitHub e card" "$externos" ""
 
 echo "segurar"
@@ -703,6 +709,79 @@ echo concluida > "$EQ/q-impl/estado"; pq --local >/dev/null 2>&1
 igual "--local tira a concluída do quadro" "$(secao_de q-impl)" ""
 grep '^<details class="concl"' "$IQ" | grep -qF 'href="q-impl/resumo.html"' && ok "e a põe nas concluídas" || nok "concluídas"
 echo implementando > "$EQ/q-impl/estado"
+
+echo "painel: lock da leitura completa"
+rm -f "$STUB_DIR"/gh-*
+sleep 60 & dono=$!
+mkdir "$EQ/.painel.lock"; echo "$dono" > "$EQ/.painel.lock/pid"
+out="$(pq --se-livre 2>&1)"; tem "--se-livre com lock vivo: não lê" "já há uma leitura completa rodando (pid $dono)"
+[ ! -e "$STUB_DIR/gh-calls" ] && ok "e não chama o GitHub" || nok "--se-livre chamou o GitHub"
+out="$(pq --local 2>&1)" && [ ! -e "$STUB_DIR/gh-calls" ] && ok "--local não usa o lock" || nok "--local com lock: $out"
+( pq > "$T/espera.out" 2>&1; echo fim >> "$T/espera.out" ) & esp=$!
+sleep 2; [ ! -e "$STUB_DIR/gh-calls" ] && ok "a segunda leitura espera o lock" || nok "leu com o lock ocupado"
+kill "$dono" 2>/dev/null; wait "$dono" 2>/dev/null
+wait "$esp"; grep -q fim "$T/espera.out" && [ -e "$STUB_DIR/gh-calls" ] && ok "dono morto: o lock é descartado e a leitura roda" || nok "espera: $(cat "$T/espera.out")"
+[ ! -e "$EQ/.painel.lock" ] && ok "lock solto ao fim" || nok "lock ficou"
+rm -f "$STUB_DIR"/gh-*
+# duas de verdade: a primeira presa no lock por um GitHub lento; a segunda (--se-livre) desiste
+cat > "$T/gh-lento" <<EOS
+#!/usr/bin/env bash
+sleep 2; exec "$AQUI/gh-stub" "\$@"
+EOS
+chmod +x "$T/gh-lento"
+( env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$T/gh-lento" \
+  GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" ORQ_PLUGINS_JSON="$T/plugins.json" "$ORQ" painel >/dev/null 2>&1 & )
+for i in $(seq 1 20); do [ -e "$EQ/.painel.lock/pid" ] && break; sleep 0.2; done
+out="$(pq --se-livre 2>&1)"; tem "duas ao mesmo tempo: a segunda (--se-livre) desiste" "já há uma leitura completa rodando"
+for i in $(seq 1 60); do [ -e "$EQ/.painel.lock" ] || break; sleep 0.5; done
+n1="$(grep -c completa "$STUB_DIR/gh-calls")"; rm -f "$STUB_DIR"/gh-*; pq >/dev/null 2>&1
+igual "só a primeira leu o GitHub" "$n1" "$(grep -c completa "$STUB_DIR/gh-calls")"
+
+echo "painel: esperar regrava em segundo plano"
+rm -f "$IQ" "$EQ/.snap-global"; ORQ_ESTADO="$EQ" "$ORQ" esperar --max 1 >/dev/null 2>&1   # base
+echo pr-aberto > "$EQ/q-impl/estado"
+out="$(ORQ_ESTADO="$EQ" ORQ_PAINEL=1 ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" ORQ_PRS_ESPERAS="0 0" \
+  ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_PLUGINS_JSON="$T/plugins.json" "$ORQ" esperar --max 5 2>&1)"
+tem "esperar devolve a fase nova" "q-impl pr-aberto"
+for i in $(seq 1 40); do [ -s "$IQ" ] && [ ! -e "$EQ/.painel.lock" ] && break; sleep 0.5; done
+[ -s "$IQ" ] && ok "fase nova regrava o painel com leitura completa" || nok "esperar não regravou o painel"
+echo implementando > "$EQ/q-impl/estado"; ORQ_ESTADO="$EQ" "$ORQ" esperar --max 1 >/dev/null 2>&1
+rm -f "$IQ"; ORQ_ESTADO="$EQ" ORQ_PAINEL=1 "$ORQ" esperar --max 1 >/dev/null 2>&1; sleep 1
+[ ! -e "$IQ" ] && ok "sem evento, não regrava" || nok "regravou sem evento"
+
+echo "painel --servir"
+PORTA=$(( 20000 + $$ % 20000 ))
+srv() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
+  GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" ORQ_PLUGINS_JSON="$T/plugins.json" "$ORQ" painel --servir "$@"; }
+deve_falhar "porta inválida" "porta" srv --porta 80
+( srv --porta "$PORTA" > "$T/srv.out" 2>&1 & echo $! > "$T/srv.pid" )   # subshell: sem aviso de job ao matar
+U="http://127.0.0.1:$PORTA"
+for i in $(seq 1 40); do curl -s -o /dev/null "$U/" && break; sleep 0.25; done
+grep -q "painel em http://127.0.0.1:$PORTA/" "$T/srv.out" && ok "anuncia o endereço local" || nok "srv: $(cat "$T/srv.out")"
+cod() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+igual "serve o índice" "$(cod "$U/")" 200
+curl -s "$U/" | grep -q '<button id="atualizar"' && ok "o índice servido tem o botão" || nok "índice servido"
+igual "serve a página da demanda" "$(cod "$U/q-dep/resumo.html")" 200
+igual "não serve arquivo interno" "$(cod "$U/.painel-quadro.json")" 404
+igual "não serve estado da demanda" "$(cod "$U/q-dep/estado")" 404
+igual "não sai da pasta" "$(cod --path-as-is "$U/../../etc/passwd")" 404
+igual "não sai da pasta (codificado)" "$(cod "$U/q-dep/%2e%2e%2f%2e%2e%2fx.md")" 404
+igual "Host de fora: recusa (DNS rebinding)" "$(cod -H "Host: evil.example:$PORTA" "$U/")" 403
+igual "POST de outra origem: recusa" "$(cod -X POST -H "Origin: https://evil.example" "$U/atualizar")" 403
+igual "POST em outro caminho: 404" "$(cod -X POST "$U/x")" 404
+rm -f "$STUB_DIR"/gh-* "$IQ"
+out="$(curl -s -X POST -H "Origin: $U" "$U/atualizar")"
+echo "$out" | jq -e '.ok == true' >/dev/null && ok "POST /atualizar roda a leitura e responde ao fim" || nok "atualizar: $out"
+[ -s "$IQ" ] && [ -e "$STUB_DIR/gh-calls" ] && ok "e regravou com leitura completa" || nok "atualizar não leu"
+if command -v lsof >/dev/null; then
+  esc="$(lsof -nP -a -p "$(pgrep -f "orq-servir.py --estado $EQ" | head -1)" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1 {print $9}' | sort -u)"
+  igual "escuta só em 127.0.0.1" "$esc" "127.0.0.1:$PORTA"
+fi
+igual "sem bind em 0.0.0.0 no código" "$(grep -n '0\.0\.0\.0' "$AQUI/../scripts/orq-servir.py" | grep -v 'nunca')" ""
+grep -qE '^HOST = "127\.0\.0\.1"' "$AQUI/../scripts/orq-servir.py" && ! grep -q -- '--host' "$AQUI/../scripts/orq-servir.py" \
+  && ok "host fixo, sem opção para trocar" || nok "host do servidor"
+srv --porta "$PORTA" > "$T/srv2.out" 2>&1; grep -q "não consegui abrir 127.0.0.1:$PORTA" "$T/srv2.out" && ok "porta ocupada: avisa" || nok "porta ocupada: $(cat "$T/srv2.out")"
+kill "$(cat "$T/srv.pid")" 2>/dev/null; pkill -f "orq-servir.py --estado $EQ" 2>/dev/null || true
 
 echo "github no esperar"
 ogh() { env ORQ_ESTADO="$EQ" ORQ_RAIZ="$ORQ_RAIZ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \

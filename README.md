@@ -22,7 +22,13 @@ alertas): `scripts/orq prs`, ou `/orquestra:demandas-prs`; só lê e dispensa o 
 seguradas, podem fechar), com o mesmo cálculo do `orq prs --quadro`, e uma página por demanda (o que é, o que foi
 feito, arquivos e PRs): `scripts/orq painel [--local] [--abrir]` gera `demandas/painel.html` e
 `demandas/<slug>/resumo.html`; `nova`, `estado`, `fechar` e `segurar` o regravam sozinhos com dados locais, e
-`orq prs` com os PRs já lidos. `scripts/orq segurar <slug> [motivo]` (ou `-` para soltar) põe a demanda em "Seguradas". Demandas criadas antes dos rótulos atuais:
+`orq prs` com os PRs já lidos. `scripts/orq segurar <slug> [motivo]` (ou `-` para soltar) põe a demanda em "Seguradas".
+Para deixar uma aba aberta: o `orq esperar` global regrava o painel com leitura completa, em segundo plano, a cada
+evento do GitHub ou fase nova (nunca duas leituras ao mesmo tempo: lock em `demandas/.painel.lock`), e a página
+recarrega sozinha a cada ~2,5 min, na mesma rolagem, mostrando "atualizado às HH:MM" (a hora da medição).
+`scripts/orq painel --servir [--porta N]` (padrão 8765) serve o painel em `http://127.0.0.1:N/`, só nesta máquina
+(Python da biblioteca padrão, sem dependência nova), com o botão "Atualizar agora" (leitura completa na hora);
+aberto como arquivo, o botão mostra o comando para rodar. Demandas criadas antes dos rótulos atuais:
 `scripts/orq rotular` reaplica os nomes na lista de agentes do herdr. O quadro das demandas (situação, próximo passo e
 quem, recados por pessoa, decisões): `scripts/orq prs --quadro`, ou `/orquestra:demandas-prs`; estado e vez vêm da fila do
 `/jp:flow` (cache de 15 min em `demandas/.fila/`), pessoas e TTL em `config/pessoas.json`. O `orq esperar` do

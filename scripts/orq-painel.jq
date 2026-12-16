@@ -255,6 +255,9 @@ def css_quadro: "
 :root{--ok:#1f7a3a;--ok-bg:#e4f4e8;--info:#1d5fa8;--info-bg:#e2edfa;--vio:#6a3fb5;--vio-bg:#efe7fb;--cin:#ececea;--amb:#9a5b00;--amb-bg:#fdf0d8}
 @media (prefers-color-scheme:dark){:root{--ok:#6fd08c;--ok-bg:#17321f;--info:#8ab8f0;--info-bg:#142a44;--vio:#c3a6f5;--vio-bg:#2a1f3d;--cin:#2a2a28;--amb:#f0b65a;--amb-bg:#3a2a10}}
 .wrap{max-width:1280px}.andou{margin:6px 0 0;font-size:13px}
+.cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.atu{display:inline-flex;gap:10px;align-items:center;margin-left:auto;font-size:14px}
+#atualizar{font:inherit;font-size:13px;padding:5px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer}
+#atualizar:hover{border-color:var(--lk)}#atualizar:disabled{opacity:.6;cursor:progress}
 .cnts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0;margin:10px 0 14px;border-bottom:1px solid var(--bd)}
 .cnt{display:inline-flex;gap:6px;align-items:center;text-decoration:none;color:inherit;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--bd);font-size:13px}
 .cnt b{font-size:14px}.cnt.k-voce{background:var(--amb-bg);border-color:var(--amb);color:var(--amb)}
@@ -355,12 +358,26 @@ def linha_quadro($cfg):
     + "<div class=\"prs\">\(if (.prs | length) == 0 then "<span class=\"vazio\">sem PR</span>" else (.prs | pills($cfg)) end)</div>"
     + "</article>";
 
+# recarga a cada RECARGA_S (guardando rolagem e filtro) e o botão "Atualizar agora": servido pelo
+# `orq painel --servir`, faz POST /atualizar e recarrega ao fim; aberto como arquivo, mostra o comando
+def RECARGA_S: 150;
 def js_quadro: "const q=document.getElementById('q'),c=document.getElementById('concl');"
+  + "const K='orq-painel',b=document.getElementById('atualizar');let ocupado=false;"
+  + "function guardar(){try{sessionStorage.setItem(K,JSON.stringify({y:scrollY,q:q.value}))}catch(e){}}"
+  + "function recarregar(){guardar();location.reload()}"
+  + "b.addEventListener('click',async()=>{if(location.protocol==='file:'){document.getElementById('sem-servidor').hidden=false;return}"
+  + "ocupado=true;b.disabled=true;b.textContent='atualizando…';"
+  + "try{const r=await fetch('/atualizar',{method:'POST'});if(!r.ok)throw new Error(r.status)}"
+  + "catch(e){b.disabled=false;b.textContent='falhou: rode orq painel';ocupado=false;return}recarregar()});"
+  + "setInterval(()=>{if(!ocupado&&!document.hidden)recarregar()},\(RECARGA_S * 1000));"
+  + "document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!ocupado&&performance.now()>\(RECARGA_S * 1000))recarregar()});"
   + "q.addEventListener('input',()=>{const t=q.value.trim().toLowerCase();"
   + "document.querySelectorAll('[data-busca]').forEach(x=>{x.hidden=!!t&&!x.dataset.busca.toLowerCase().includes(t)});"
   + "document.querySelectorAll('section.vez').forEach(s=>{s.hidden=!s.querySelector('[data-busca]:not([hidden])')});"
   + "if(c)c.open=!!t||c.dataset.aberto==='1'});"
-  + "if(c)c.addEventListener('toggle',()=>{if(!q.value.trim())c.dataset.aberto=c.open?'1':'0'});";
+  + "if(c)c.addEventListener('toggle',()=>{if(!q.value.trim())c.dataset.aberto=c.open?'1':'0'});"
+  + "try{const v=JSON.parse(sessionStorage.getItem(K)||'null');sessionStorage.removeItem(K);"
+  + "if(v){if(v.q){q.value=v.q;q.dispatchEvent(new Event('input'))}scrollTo(0,v.y||0)}}catch(e){}";
 
 def indice_quadro($cfg; $mq; $feitas; $aviso; $agora; $modo):
   ($mq.demandas | group_by(secao_chave)
@@ -368,8 +385,16 @@ def indice_quadro($cfg; $mq; $feitas; $aviso; $agora; $modo):
   | ($mq.desde) as $desde
   | pagina("Demandas";
       "<style>\(css_quadro)</style>"
-      + "<h1>Demandas</h1><p class=\"meta\">"
-      + (if $mq.geradoEm then "medido \($mq.geradoEm | quando)" else "ainda sem medição (rode <code>orq painel</code>)" end)
+      + "<div class=\"cab\"><h1>Demandas</h1>"
+      + "<span class=\"atu\"><b id=\"atualizado\">"
+      + (if $mq.geradoEm then "atualizado às \($mq.geradoEm | localtime | strftime("%H:%M"))"
+           + (if ($mq.geradoEm | localtime | strftime("%d/%m")) != ($agora | localtime | strftime("%d/%m")) then " de \($mq.geradoEm | localtime | strftime("%d/%m"))" else "" end)
+         else "ainda sem medição" end) + "</b>"
+      + "<button id=\"atualizar\" type=\"button\">Atualizar agora</button></span></div>"
+      + "<p id=\"sem-servidor\" class=\"aviso\" hidden>Aberto como arquivo, o botão não alcança o orq. Rode <code>orq painel</code> no terminal"
+      + " (a página recarrega sozinha) ou abra pelo servidor: <code>orq painel --servir</code> e <a href=\"http://127.0.0.1:8765/\">http://127.0.0.1:8765/</a>.</p>"
+      + "<p class=\"meta\">"
+      + (if $mq.geradoEm then "medido \($mq.geradoEm | quando)" else "rode <code>orq painel</code>" end)
       + (if $mq.filaEm then " · fila do flow de \($mq.filaEm | localtime | strftime("%H:%M"))\(if ($mq.filaIdade // 0) >= 15 then " (\($mq.filaIdade) min atrás)" else "" end)" else "" end)
       + " · \($mq.demandas | length) em voo"
       + (if $modo == "local" then " · página regravada \($agora | quando) sem nova leitura" else "" end) + "</p>"
