@@ -9,7 +9,7 @@
 | q-teste | Em STG, falta validar | não — CS | **CS:** validar [plus #250](https://github.com/o/r/pull/250) em HML (`flow validado`) · 🧪 teste STG pendente |
 | q-desat | Aprovado, falta merjar STG | não — Guilherme | **Guilherme:** merjar [beta #330](https://github.com/o/r/pull/330) (STG) · merjar [beta #340](https://github.com/o/r/pull/340) (STG) · ℹ aprovação do [beta #330](https://github.com/o/r/pull/330) vale: a head só trouxe merge da base |
 | q-front | Em review | não — CS, Guilherme | **CS:** validar [plus-front (bull) #401](https://github.com/o/r/pull/401) em HML (`flow validado`) · **Guilherme:** review [plus-front #403](https://github.com/o/r/pull/403) · review [plus-front (api+admin) #400](https://github.com/o/r/pull/400) · review [plus-front #402](https://github.com/o/r/pull/402) · ℹ só HML por desenho: par incompleto esperado |
-| q-prio | Em review | não — Igor | **Igor:** review [plus #200](https://github.com/o/r/pull/200) → [beta #300](https://github.com/o/r/pull/300) aprovado, ⏸ em Espera do [plus #200](https://github.com/o/r/pull/200) (HML) |
+| q-prio | Em review | não — Igor | **Igor:** review [plus #200](https://github.com/o/r/pull/200) (parado há 3 dias) → [beta #300](https://github.com/o/r/pull/300) aprovado, ⏸ em Espera do [plus #200](https://github.com/o/r/pull/200) (HML) |
 | q-stg | Em review | não — Igor, Guilherme | **Igor:** review [plus #220](https://github.com/o/r/pull/220) → **Guilherme:** merjar [beta #320](https://github.com/o/r/pull/320) (STG, aprovado) · ℹ STG do beta pode entrar antes do plus · ℹ [beta #320](https://github.com/o/r/pull/320) (STG) em conflito |
 | q-impl | Implementando | não — Líder | **Líder:** implementando |
 | q-fechado | ✅ Tudo em PRD | — | Pode fechar (`orq fechar q-fechado`) |

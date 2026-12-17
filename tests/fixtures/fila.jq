@@ -9,7 +9,8 @@ def resumo($repo; $itens): {viewer: "mariomendonca-1beat", repo: "onebeatco/\($r
   total: ($itens | length), suasComOutros: $itens, mesa: {revisar: [], publicarHml: [], publicarProd: []}, avisos: []};
 {
   "jaguar-plus": resumo("jaguar-plus"; [
-    it("prio"; 200; 201; "4a"; "aguardando o review do revisor"; "revisar"; "pr-review"; "revisor"),
+    # parada de 3 dias com o revisor: o quadro diz "(parado há 3 dias)"
+    (it("prio"; 200; 201; "4a"; "aguardando o review do revisor"; "revisar"; "pr-review"; "revisor") | .parada = "3d"),
     it("val-plus"; 212; 213; "6b"; "validado em homolog, aguardando liberação de produção"; "publicar_prod"; "avisar o revisor para merjar o PR de PROD"; "revisor"),
     it("stg-plus"; 220; 221; "4a"; "aguardando o review do revisor"; "revisar"; "pr-review"; "revisor"),
     # estado 6 da demanda inteira: o quadro mostra o teste em STG (lição L8)

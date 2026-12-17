@@ -11,6 +11,8 @@
 #   historico        uma linha por atualização / aviso (permanente)
 #   ultima-checagem  "<data> <resultado>" da última rodada (o orq status e o plugin-diario status leem)
 #   falhas           falhas seguidas do marketplace (avisa na 2ª)
+#   quadro-antes.md, quadro-depois.md, quadro-<antiga>-<nova>.diff
+#                    o quadro (sem o cabeçalho com hora) antes e depois de atualizar, e o diff (lição L5)
 # e <estado>/.plugin-atualizado: eventos ainda não vistos; o `orq esperar` global consome.
 #
 # Saída: 0 em dia ou atualizado; 2 quando algo pediu confirmação ou falhou.
@@ -82,6 +84,20 @@ rodar_update() { # escopo [pasta]
   else RES=ok; fi
 }
 
+# o quadro das demandas sem as 4 linhas de cabeçalho (hora e "desde"), com a fila do flow lida de novo pelo
+# plugin instalado na hora. Melhor esforço: falhou, loga e segue (o update não depende disso).
+# ORQ_PLUGIN_QUADRO=0 desliga; ORQ_QUADRO_CMD troca o orq (testes).
+foto_quadro() { # destino
+  [ "${ORQ_PLUGIN_QUADRO:-1}" != 0 ] || return 1
+  local orq="${ORQ_QUADRO_CMD:-$ORQ_HOME/scripts/orq}" saida
+  ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$orq" fila --atualizar </dev/null >/dev/null 2>&1 || true
+  if saida="$(ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$orq" prs --quadro </dev/null 2>/dev/null)"; then
+    printf '%s\n' "$saida" | sed 1,4d > "$1"
+  else
+    log "quadro não saiu para $(basename "$1"); sem comparação"; rm -f "$1"; return 1
+  fi
+}
+
 # --- lock: duas rodadas não se atropelam --------------------------------------
 LOCK="$D/lock"
 if [ -d "$LOCK" ] && [ $(( $(date +%s) - $(stat -f %m "$LOCK" 2>/dev/null || stat -c %Y "$LOCK") )) -gt 1800 ]; then
@@ -121,6 +137,7 @@ fi
 log "versão nova: $antiga -> $nova"
 
 # --- 3. atualizar: user primeiro; projetos só se o user foi ----------------------
+rm -f "$D/quadro-antes.md" "$D/quadro-depois.md"; foto_quadro "$D/quadro-antes.md" || true
 rodar_update user
 if [ "$RES" = ok ] && [ "$(versao_user)" = "$antiga" ]; then RES=erro; log "update user saiu 0 mas a versão não mudou"; fi
 if [ "$RES" != ok ]; then
@@ -160,6 +177,15 @@ linha="plugin  atualizado $antiga -> $instalada (reiniciar sessões)"
 [ -z "$pendentes" ] || linha="$linha — projetos NÃO atualizados:$pendentes"
 evento "$linha"
 recorte_changelog "$antiga" "$instalada" | sed 's/^/        /' >> "$EVENTOS"
+if [ -s "$D/quadro-antes.md" ] && foto_quadro "$D/quadro-depois.md"; then
+  dif="$D/quadro-$antiga-$instalada.diff"
+  if diff -u "$D/quadro-antes.md" "$D/quadro-depois.md" > "$dif"; then
+    rm -f "$dif"; log "quadro igual antes e depois do update"
+  else
+    evento "plugin  quadro mudou depois do update: $dif (confira se a vez mudou sem o PR mudar)"
+    log "quadro mudou depois do update: $dif"
+  fi
+fi
 
 msg="jaguar-plus $antiga → $instalada: reinicie as sessões"
 [ -z "$prefixo" ] || msg="$msg (prefixo dos comandos mudou)"

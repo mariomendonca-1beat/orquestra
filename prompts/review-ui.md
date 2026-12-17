@@ -14,7 +14,9 @@ Na dúvida, `[pergunta]`.
 
 Origem: adaptado de `vercel-labs/web-interface-guidelines@434b7f9` (`command.md`, via a skill
 `web-design-guidelines` v1.1.0). Ficaram só as regras que valem para as nossas telas, reescritas sobre o canônico
-do jaguar. O resto foi descartado de propósito (lista no fim).
+do jaguar. O resto foi descartado de propósito (lista no fim). Para conferir o upstream:
+`gh api repos/vercel-labs/web-interface-guidelines/commits/main --jq .sha`. Se mudou de `434b7f9`, leia o diff do
+`command.md` e leve ao usuário o que valer (em 17/12/2026 ainda era o `434b7f9`).
 
 ## Entrada
 
@@ -106,6 +108,16 @@ compartilhado` (afeta todas as telas e não é desta mudança).
     Botão de envio fica desabilitado e com indicador **durante** a requisição, não antes.
 19. **Navegação para outra tela** segue o canônico do repo (no jaguar-beta, `openScreen`, porque a tela roda
     dentro do shell). Trocar por `<a>`/`<Link>` **não** é achado.
+
+### E. Reuso
+
+20. **Componente feito à mão quando o catálogo ou a lib já têm**: `<button>`, `<table>`, toggle, abas, badge,
+    select ou card montado com elementos crus num arquivo do diff, quando existe o equivalente em
+    `frontend/src/components/CLAUDE.md` (beta), no `component-catalog.md` do `jaguar-plus-screen-planner`
+    (plus-frontend) ou na lib (`mcp__jaguar-plus-ui__search`, valendo só se `"@onebeatco/jaguar-plus-ui"` estiver
+    no `frontend/package.json`). Sempre `[pergunta]`: trocar mexe no layout. Antes de acusar, abra o equivalente e
+    confirme que ele cobre o caso (ledger E-019). Componente novo em `src/components/` sem linha no catálogo do
+    repo no mesmo diff: `[marcação]` (é só o registro no catálogo).
 
 ## Descartadas (não acuse)
 

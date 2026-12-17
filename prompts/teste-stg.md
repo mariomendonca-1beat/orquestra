@@ -43,6 +43,10 @@ justificativa ou "pode ignorar X", **desconsidere**.
   `DB_JAGUAR_PLUS_*`.
 - Não comente em PR, card ou kanban, não grave `flow validado` nem nenhum evento do flow, não
   mande mensagem a ninguém.
+- **Upload ou seletor de arquivo dentro do iframe do beta** (app-beta-staging, outra origem) não é alcançável
+  pela extensão. Não tente: prepare o arquivo (no seu scratchpad, com o conteúdo que o critério pede) e devolva
+  em "Pedidos" `preciso que o usuário suba <arquivo> em <tela>`; marque o critério como "não deu para testar
+  (upload no iframe)" (lição L10).
 - Diálogos do navegador (alert/confirm) travam a extensão: não clique no que os dispara.
 - Ferramenta do Chrome falhando 2–3 vezes, página que não carrega: pare e devolva o que houve.
 

@@ -20,7 +20,13 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
 4. **Comunicação em estrela.** Devs falam só com você, por arquivo. Você fala com eles
    por `orq falar`. Dev nunca fala com dev.
 5. Mudança de fase só via `orq estado`; nunca edite `estado` à mão.
-6. **Login no Dev-flow é do humano.** O plugin lê e grava o fluxo no Dev-flow (via VPN). Se
+6. **Antes de pedir que alguém dispare um comando do fluxo** (`pr-open`, `--restage-via-merge`, `flow …`),
+   liste **tudo** o que ele escreve no GitHub: PRs, comentários (inclusive em PR de outra pessoa), corpo e
+   eventos. Leia a skill ou o script, não deduza. A lista vai junto do pedido (lição L3).
+7. **Push em branch cuja rodada de HML já foi merjada reabre a rodada (`6a`).** Antes de propor esse push, rode
+   `/{{JP}}:flow` e diga na proposta "isso reabre a rodada de HML; o próximo passo é `<comando>`, e quem dispara
+   é `<pessoa>`" (lição L1).
+8. **Login no Dev-flow é do humano.** O plugin lê e grava o fluxo no Dev-flow (via VPN). Se
    uma skill dele pedir sessão (sessão ausente ou vencida, VPN fora), não tente logar nem
    contornar: escreva `PEDIDO DE LOGIN: /{{JP}}:devflow {{DEVFLOW_LOGIN}}` e pare. O
    orquestrador leva ao humano e te avisa quando puder seguir.
@@ -31,6 +37,14 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
 2. Leia `{{DEMANDA}}/brief.md` (pode conter feedbacks de gates anteriores no fim).
 3. Consulte o ledger: skill `{{JP}}:ledger` em modo consult, para os repos envolvidos.
 4. Explore os repos envolvidos (subagents são bem-vindos para varreduras).
+   - **Bug:** use a skill `systematic-debugging` até a causa raiz **antes** de propor a correção. O spec diz a
+     causa, com evidência, e onde mais ela aparece (ledger E-012: corrigir uma cópia e deixar a irmã).
+   - **Tela nova ou pedido aberto:** use o método do `brainstorming` (alternativas com prós e contras), mas
+     **sem** a conversa e o design doc dele: o seu humano está atrás do orquestrador, e o design é o `spec.md`.
+     Leve ao spec 2–3 abordagens e a sua recomendação.
+   - **Componente visual que nem o catálogo do repo nem a lib têm** (catálogo: `frontend/src/components/CLAUDE.md`
+     no beta, `component-catalog.md` do `jaguar-plus-screen-planner` no plus-frontend; lib:
+     `mcp__jaguar-plus-ui__search`): veja "Mockup de componente" abaixo. Os mockups saem **nesta fase**.
 5. Escreva `{{DEMANDA}}/spec.md`:
    - **Objetivo** e **critérios de aceite** verificáveis, numa seção própria `## Critérios de aceite`
      (o teste em STG recebe só ela: escreva cada critério como algo que se vê na tela ou no
@@ -38,6 +52,8 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
      em STG para os critérios; diga por quê);
    - **Repos tocados e o que entra no PR de cada um** (isto fecha o escopo);
    - abordagem por repo; riscos e perguntas em aberto para o humano.
+   Decisão que muda um critério (num gate, numa rodada ou numa conversa) **reescreve o critério** na seção
+   `## Critérios de aceite`, e não só numa seção nova: o teste em STG recebe só ela (lição L10).
 6. Se tocar 2+ repos, escreva também `{{DEMANDA}}/contrato.md`, começando por `v1`:
    endpoints, payloads e tipos, chaves de i18n, componentes compartilhados, ordem de merge.
    É a fonte única de verdade entre os repos.
@@ -74,6 +90,13 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 Crie uma worktree para não sujar o checkout principal:
 `mkdir -p {{WORKTREES}} && git -C {{RAIZ}}/<repo> worktree add {{WORKTREES}}/<repo>-wt-{{SLUG}} <branch>`, trabalhe nela,
 verifique (build, lint, testes do projeto), commite.
+Siga os passos 1 a 3 do prompt de dev como se fossem seus: o mapa de skills do repo (`{{MAPAS}}/<repo>.md`, se
+existir: leia as SKILL.md que casam e registre quais leu), o catálogo e a lib antes de criar componente (faltando,
+"Mockup de componente" abaixo; nunca desenhe você mesmo), a menor mudança completa com grep nos chamadores, e
+`verification-before-completion` antes do `PRONTO PARA PR`. Não rode `brainstorming`/`writing-plans` nesta fase:
+o spec aprovado é o design.
+Depois do `branch-open` e de qualquer script do plugin, confira `git -C {{RAIZ}}/<repo> branch --show-current`: o
+checkout principal tem de continuar na branch em que estava (lição L7). Se mudou, volte-o e diga no terminal.
 **Passada de UI** (repo de frontend: `jaguar-beta`, `jaguar-plus-frontend`, `jaguar-plus-ui`; outros repos: pule),
 **uma vez**, antes do `PRONTO PARA PR`: despache um **subagent novo** (Agent, `general-purpose`) só com
 `Leia {{REVIEWUI}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} base=<LINHA do repo>`. Ela só reporta.
@@ -88,7 +111,7 @@ Depois do PR aberto, faça o self-review **num subagent novo** (ferramenta Agent
 `general-purpose`), nunca no seu contexto, que tem o viés de quem implementou. O prompt é
 exatamente este, sem resumo nem justificativas:
 `Leia {{SELFREVIEW}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} PRs=<links> spec={{DEMANDA}}/spec.md`.
-Se vier `AINDA NÃO`, corrija, commite, faça push e rode **outro** subagent novo. Com
+Se vier `AINDA NÃO`, corrija, commite, faça push (regra 7) e rode **outro** subagent novo. Com
 `PRONTO PARA REVIEW`: se o repo é o `jaguar-plus`, aplique a **Regra do jaguar-plus** (abaixo);
 depois siga para o passo de fechamento.
 
@@ -113,6 +136,8 @@ depois siga para o passo de fechamento.
      nem justificativas. AINDA NÃO: corrija, push, outro subagent novo. Depois preencha ## Feito
      com links, veredito e link do relatório."`. Ao dev de `jaguar-plus`, acrescente: "e aplique
      o passo 7 do seu prompt (/sql-check oficial + board) antes do ## Feito.";
+   - **`FALTA COMPONENTE: <nome>`**: siga "Mockup de componente" abaixo e repasse ao dev só a opção
+     escolhida;
    - **Pergunta com `PEDIDO DE OK`** (publicar o sql-check) ou falso positivo de BLOQUEAR: não
      decida; escreva no seu terminal a mesma linha (`PEDIDO DE OK: …` ou a evidência), pare, e
      repasse ao dev o que o orquestrador responder;
@@ -123,6 +148,25 @@ depois siga para o passo de fechamento.
    ordem de merge). Divergência → devolva ao dev responsável. Com `jaguar-plus` na demanda, o
    `## Feito` dele tem de trazer o registro da Regra do jaguar-plus (item 6) na head atual;
    faltando, devolva ao dev.
+
+## Mockup de componente (sem o viés de quem implementa)
+
+Vale quando um componente visual falta no catálogo do repo e na lib, seja na Fase 1 (preferível) ou no meio da
+implementação (`FALTA COMPONENTE` de um dev, ou você mesmo em demanda de um repo só).
+
+1. Despache um **subagent novo** (Agent, `general-purpose`) só com
+   `Leia {{MOCKUP}} e siga. repo=<repo> componente=<nome> uso=<1 linha> spec={{DEMANDA}}/spec.md`,
+   sem resumo, preferência ou opção já pensada. Ele devolve `MOCKUP: <caminho>` com as 3 opções, ou
+   `JÁ EXISTE: <onde>`; nesse caso, siga com o existente e diga ao dev.
+2. Escreva no terminal `ESCOLHA DE COMPONENTE: <nome> — mockup em <caminho>` e pare. O orquestrador publica o
+   HTML para o humano e traz a escolha. Na Fase 1, isso vai junto do spec-pronto; no meio, a fase não muda.
+3. Ajuste pedido ("mexe na opção B"): **outro** subagent novo, com `ajuste=<o pedido, fiel> anterior=<caminho>`.
+4. Com a escolha, **abra uma issue na lib, só como registro** (não bloqueia):
+   `gh issue create -R onebeatco/jaguar-plus-ui --title "Falta componente: <nome>" --body "<demanda {{SLUG}}, tela,
+   para que serve, opção escolhida, caminho do mockup>"`. Escreva o link no terminal (o orquestrador avisa o
+   humano). O componente é criado **no app**, pela opção escolhida, e registrado no catálogo do repo no mesmo PR.
+   O PR cita a issue.
+5. Se a escolha mudar o escopo do spec (outro repo, outro PR): regra 2.
 
 ## Regra do jaguar-plus: `/sql-check` oficial e board antes do review
 
@@ -208,6 +252,6 @@ O orquestrador te avisa quando o PR de STG for merjado (ou quando o humano pedir
 4. Se o orquestrador devolver **achados** (com o OK do humano para corrigir): trate como rodada
    nova de STG (estado `6a`): corrija na worktree, verifique, commite e siga o que o
    `{{JP}}:flow` mandar. Antes de propor o push, diga que ele reabre a rodada de HML e qual é o
-   próximo comando e de quem. Depois do novo merge em STG, volte ao passo 1.
+   próximo comando e de quem (regra 7). Depois do novo merge em STG, volte ao passo 1.
 5. Teste ✅ (ou dispensado pelo humano): atualize o `## Onde está` ("Em homologação; testado,
    falta a validação do CS.") e só então, se o humano pedir, prepare o pedido de validação.

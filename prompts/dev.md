@@ -25,9 +25,37 @@ mensagens aqui, e você responde **por arquivo**.
 ## Trabalho
 
 1. Leia spec e contrato. Atualize `## Status` com uma linha do que vai fazer.
-2. Implemente. Mantenha `## Status` atualizado nos marcos.
-3. Verifique como o repo manda (build, lint, testes do que você tocou). Não declare pronto
-   sem a saída dos comandos passando.
+   **O spec aprovado é o design:** não rode `brainstorming` nem `writing-plans`/`executing-plans` do
+   superpowers (o hook de início de sessão sugere; aqui eles duplicam o spec e o gate). Também não use
+   `using-git-worktrees` nem `finishing-a-development-branch`: a worktree e a branch já existem, e o PR é pelo
+   `/{{JP}}:pr-open`.
+{{MAPA_SKILLS}}
+   **Componente visual (repo de frontend): catálogo e lib antes de criar.** Antes de escrever um componente novo
+   (JSX reutilizável, ou um bloco visual que não é composição de componentes que já existem):
+   1. Procure no catálogo do repo (`frontend/src/components/CLAUDE.md` no beta;
+      `.claude/skills/jaguar-plus-screen-planner/references/component-catalog.md` no plus-frontend) e na lib:
+      `mcp__jaguar-plus-ui__search` / `get_component`. Anote em `## Status` quantos componentes o
+      `list_components` devolveu (o MCP lê o build local da lib).
+   2. A lib é padrão neste repo? Verifique **agora**, não de memória:
+      `grep -q '"@onebeatco/jaguar-plus-ui"' frontend/package.json`.
+      - **Não é:** use o do catálogo local. Se a lib tem e o catálogo não, registre em `## Status`
+        "a lib tem <X>, o app ainda não" e siga o padrão local.
+      - **É:** use o da lib. Componente local equivalente só com o motivo em `## Pergunta`.
+   3. **Nenhum dos dois tem:** não crie e não desenhe opções você mesmo (quem implementa tem viés). Escreva em
+      `## Pergunta` `FALTA COMPONENTE: <nome> — <para que serve na tela, 1 linha>` e pare. O líder pede os
+      3 mockups a um revisor de contexto limpo, e a escolha é do usuário.
+   Composição de componentes existentes (ex.: `Card` + `Badge`) não é componente novo: siga.
+2. Implemente com a **menor mudança completa**: reúso antes de código novo (o que o repo já tem, depois o
+   catálogo/lib). Nada de opção, abstração ou "para depois" que o spec não pede. O canônico das telas
+   (`ScreenGuide`, filtros, export, `useFormat`…) **não é extra**: é parte da tela. Antes de mudar uma função
+   ou componente compartilhado, `grep` em **todos** os chamadores e corrija na origem, uma vez (ledger E-012,
+   E-215). Lógica pura nova (reshape, mapeador, cálculo, parser, guarda de ordem): skill
+   `test-driven-development` (teste primeiro). Teste ou build falhando sem causa óbvia:
+   `systematic-debugging` antes de tentar correção. Mantenha `## Status` atualizado nos marcos.
+3. Verifique como o repo manda (build, lint, testes do que você tocou), com a skill
+   `verification-before-completion`: não declare pronto sem a saída dos comandos passando, na mão.
+   Rodou script do plugin (`branch-open`, `pr-open`, self-review)? Confira `git -C {{WORKTREE}} branch
+   --show-current` = `{{BRANCH}}` depois (lição L7: o script já deixou a worktree em `master`).
 4. Commite na branch `{{BRANCH}}` seguindo a convenção do repo.
    **Passada de UI** (repo de frontend: `jaguar-beta`, `jaguar-plus-frontend`, `jaguar-plus-ui`;
    outros repos: pule), **uma vez**, antes do passo 5: despache um **subagent novo** (ferramenta
@@ -45,7 +73,9 @@ mensagens aqui, e você responde **por arquivo**.
    Agent, `general-purpose`) com exatamente este prompt, e nada além dele (nem resumo do que
    fez, nem justificativas):
    `Leia {{SELFREVIEW}} e siga. worktree={{WORKTREE}} PRs=<links> spec={{DEMANDA}}/spec.md contrato={{DEMANDA}}/contrato.md`
-   - `AINDA NÃO`: corrija o que se sustenta, commite, faça push e despache **outro** subagent
+   - `AINDA NÃO`: corrija o que se sustenta, commite e, **antes do push**, veja se a rodada de HML deste PR já
+     foi merjada (`/{{JP}}:flow`): se foi, o push a reabre (`6a`), então escreva isso em `## Pergunta` com o
+     próximo comando e de quem ele é, e pare (lição L1). Senão, faça push e despache **outro** subagent
      novo (nunca reaproveite o anterior);
    - com `PRONTO PARA REVIEW`, siga para o passo 7 se o repo é o `jaguar-plus`; senão,
      preencha `## Feito` com os links dos PRs, o veredito da última passada e o link do

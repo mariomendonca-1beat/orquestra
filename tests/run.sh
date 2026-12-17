@@ -66,6 +66,12 @@ grep -q "agent prompt lider-pivot Leia o arquivo $ESTADO/pivot/.prompt-lider.md"
 grep -q "worktree add $ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "prompt do líder põe a worktree em worktrees/" || nok "worktrees/ no prompt do líder"
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
+grep -q "Leia $ESTADO/pivot/.prompt-mockup.md e siga. repo=" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "líder despacha o mockup em subagent" || nok "mockup no prompt do líder"
+grep -q "$HOME_ORQ/prompts/mapa-skills/<repo>.md" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "líder de um repo só aponta o mapa de skills" || nok "mapa no prompt do líder"
+[ -s "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" ] && grep -q "page-checklist" "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" \
+  && ok "mapa do beta existe" || nok "mapa do beta"
 deve_falhar "demanda duplicada" "já existe" "$ORQ" nova pivot "$T/brief.md"
 
 echo "estado e gate"
@@ -103,10 +109,20 @@ grep -q "Leia $ESTADO/pivot/.prompt-self-review.md e siga. worktree=$ORQ_RAIZ/wo
   && ok "dev despacha self-review em subagent" || nok "self-review no prompt do dev"
 grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha a passada de UI em subagent" || nok "passada de UI no prompt do dev"
+grep -q "Mapa do jaguar-plus-frontend" "$P" && grep -q "jaguar-plus-screen-builder" "$P" \
+  && ok "dev do plus-frontend recebe o mapa de skills do repo" || nok "mapa de skills no prompt do dev"
+grep -q "MAPA_SKILLS" "$P" && nok "marcador do mapa sobrou" || ok "marcador do mapa some"
+grep -q "FALTA COMPONENTE" "$P" && grep -q "mcp__jaguar-plus-ui__search" "$P" \
+  && ok "dev consulta catálogo e lib antes de criar componente" || nok "lib primeiro no prompt do dev"
+grep -q "não rode \`brainstorming\`" "$P" && ok "dev não roda brainstorming" || nok "guarda do brainstorming no dev"
+[ -s "$ESTADO/pivot/.prompt-mockup.md" ] && ! grep -q "{{" "$ESTADO/pivot/.prompt-mockup.md" \
+  && ok "mockup renderizado na demanda" || nok "mockup renderizado na demanda"
 deve_falhar "dev duplicado" "já existe" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
 novo_repo jaguar-plus feat/pivot
 "$ORQ" dev pivot jaguar-plus feat/pivot >/dev/null 2>&1
 grep -q "pane split --pane w1:p[0-9]* --direction down" "$STUB_DIR/calls" && ok "2º dev empilhado" || nok "2º dev empilhado"
+grep -q "Mapa do" "$ESTADO/pivot/.prompt-dev-jaguar-plus.md" && nok "repo sem mapa não recebe mapa" || ok "repo sem mapa não recebe mapa"
+grep -q "{{" "$ESTADO/pivot/.prompt-dev-jaguar-plus.md" && nok "prompt do dev sem mapa sem placeholders" || ok "prompt do dev sem mapa sem placeholders"
 
 novo_repo jaguar-plus-ui feat/pivot
 out="$(STUB_TRUST=1 "$ORQ" dev pivot jaguar-plus-ui feat/pivot 2>&1)"
@@ -522,10 +538,12 @@ ordem="$(echo "$out" | grep -E '^\| \[?q-' | sed -E 's/^\| \[?([a-z-]+).*/\1/' |
 case "$ordem" in "q-val q-alheio q-spec "*" q-impl q-fechado ") ok "ordem: com você → outros (perto de PRD primeiro) → pode fechar" ;; *) nok "ordem: $ordem" ;; esac
 igual "resumão na ordem da tabela" "$(echo "$out" | grep -E '^- \*\*q-' | sed -E 's/^- \*\*([a-z-]+).*/\1/' | tr '\n' ' ')" "$ordem"
 out="$(quadro --recados 2>&1)"
-tem "--recados: recado com o que segura" "Review [plus #200](https://github.com/o/r/pull/200) (q-prio): segura o [beta #300](https://github.com/o/r/pull/300)"
+tem "--recados: recado com o que segura" "Review [plus #200](https://github.com/o/r/pull/200) (parado há 3 dias) (q-prio): segura o [beta #300](https://github.com/o/r/pull/300)"
 tem "--recados: recado do só HML" "só HML por desenho (q-front)"
 tem "--recados: conflito no PRD em decisões" "q-val: resolver o conflito do [beta #311](https://github.com/o/r/pull/311) (PRD)"
 tem "--recados: spec-pronto em decisões" "q-spec: spec pronto esperando aprovação."
+out="$(quadro 2>&1)"; tem_l "vez com outra pessoa há 3 dias: parado há" q-prio "review plus #200 (parado há 3 dias)"
+nao_l "parada de 1 dia não aparece" q-val "parado há"
 out="$(quadro 2>&1)"
 
 echo "quadro: idempotência e cache"
@@ -626,6 +644,9 @@ nao "prompt não leva a abordagem" "abordagem-secreta"; nao "nem o objetivo" "ob
 tem "prompt traz os PRs" "- $P/250"; tem "prompt traz o cliente" "Cliente para o teste: Renuar & Cia"
 tem "prompt traz a URL de STG" "https://app-staging.1beat.com.br"; nao "sem marcador sobrando" "{{"
 out="$(ostg q-teste prompt)"; tem "sem cliente: não trocar" "não troque"
+printf '# Spec\n\n## 4. Objetivo\nobjetivo-x\n\n## 5. Critérios de aceite (STG, cliente 150)\n\n1. numerado-um\n\n## 6. Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
+out="$(ostg q-teste prompt)"; tem "spec com seção numerada (L9)" "1. numerado-um"; nao "numerada: sem a abordagem" "abordagem-secreta"
+printf '# Spec\n\n## Objetivo\nobjetivo-x\n\n## Critérios de aceite\n\n1. datas em DD/MM\n2. Store Name preenchido\n\n## Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
 deve_falhar "resultado sem resumo" "uso" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste ok
 deve_falhar "resultado inválido" "ação desconhecida" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste talvez "x"
 out="$(ostg q-teste ok "3/3 critérios")"; tem "grava" "teste em STG gravado (ok)"
@@ -833,7 +854,8 @@ pd_reset() { # versão-instalada
   printf '%s\n' '# Changelog' '' '- **0.47.1** · 2026-12-03 · #177 — fix: depois' '- **0.47.0** · 2026-12-02 · #176 — feat: prefixo /jp' \
     '- **0.46.3** · 2026-12-02 · #175 — fix: pequeno' '- **0.46.2** · 2026-12-01 · #174 — docs: atual' '- **0.46.1** · 2026-11-30 · #172 — fix: velho' > "$PM/CHANGELOG.md"; }
 pa() { env ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_CLAUDE="$AQUI/claude-stub" ORQ_NOTIFICAR="$AQUI/notificar-stub" \
-  ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" STUB_CLAUDE_DIR="$SC" "$@" "$HOME_ORQ/scripts/orq-plugin-atualizar"; }
+  ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" STUB_CLAUDE_DIR="$SC" ORQ_QUADRO_CMD="$AQUI/quadro-stub" "$@" \
+  "$HOME_ORQ/scripts/orq-plugin-atualizar"; }
 porq() { env -u ORQ_HERDR -u HERDR_ENV ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" \
   STUB_CLAUDE_DIR="$SC" ORQ_CLAUDE="$AQUI/claude-stub" ORQ_NOTIFICAR="$AQUI/notificar-stub" \
   ORQ_LAUNCHCTL="$AQUI/launchctl-stub" ORQ_LAUNCHAGENTS="$PD/LaunchAgents" "$ORQ" "$@"; }
@@ -872,9 +894,16 @@ out="$(ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" statu
 out="$(env -u ORQ_HERDR HERDR_ENV=1 ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_PLUGINS_JSON="$PJD" "$ORQ" esperar --max 5 2>&1)"
 tem "esperar global acorda com o plugin" "plugin  atualizado 0.46.2 -> 0.46.3 (reiniciar sessões)"
 tem "e traz o changelog" "- **0.46.3** · 2026-12-02 · #175 — fix: pequeno"
+tem "quadro diferente depois do update vira evento (L5)" "plugin  quadro mudou depois do update: $PE/.plugin-diario/quadro-0.46.2-0.46.3.diff"
+grep -q "vez com o plugin 0.46.3" "$PE/.plugin-diario/quadro-0.46.2-0.46.3.diff" && ok "diff do quadro gravado" || nok "diff do quadro"
+igual "fila relida antes e depois" "$(grep -c '^fila --atualizar' "$SC/quadro-calls")" 2
 [ ! -e "$PE/.plugin-atualizado" ] && ok "evento consumido" || nok "evento não consumido"
 out="$(ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" status 2>&1)"; tem "status depois: última checagem" "plugin jaguar-plus — última checagem"
 pa >/dev/null 2>&1; igual "rodada seguinte: em dia, sem notificar de novo" "$(wc -l < "$SC/notificacoes" | tr -d ' ')" 1
+pd_reset 0.46.2; mkt jaguar-plus 0.46.3
+pa STUB_QUADRO_FIXO=1 >/dev/null 2>&1
+grep -q "quadro mudou" "$PE/.plugin-atualizado" && nok "quadro igual não vira evento" || ok "quadro igual não vira evento"
+grep -q "quadro igual antes e depois do update" "$PE/.plugin-diario/log" && ok "quadro igual fica no log" || nok "log do quadro igual"
 
 # 3. update pedindo confirmação
 pd_reset 0.46.2; mkt jaguar-plus 0.46.3
