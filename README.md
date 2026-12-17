@@ -51,6 +51,14 @@ global (com o trecho do CHANGELOG e destaque quando o prefixo dos comandos muda:
 checagem; falha do marketplace avisa na 2ª seguida. `orq plugin-diario status | remover | agora`;
 logs em `demandas/.plugin-diario/`.
 
+Antes de comparar, o `orq-plugin-atualizar` guarda o quadro (`orq prs --quadro`, com a fila relida pelo
+plugin da hora) antes e depois do update. Se mudou, grava `quadro-<antiga>-<nova>.diff` e manda um evento ao
+`orq esperar` (lição L5).
+
+Prompts dos agentes em `prompts/`: o `dev.md` recebe o mapa "tipo de mudança → skill" do repo
+(`prompts/mapa-skills/<repo>.md`, no lugar da linha `{{MAPA_SKILLS}}`), e o `mockup.md` é o subagent de
+contexto limpo que desenha as 3 opções de um componente que falta no catálogo e na lib (demanda fluxo-agentes).
+
 Design completo: `docs/specs/2026-10-09-orquestrador-design.md`.
 
 O estado das demandas fica em `demandas/`, fora do git.

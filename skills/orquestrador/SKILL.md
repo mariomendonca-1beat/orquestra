@@ -38,12 +38,31 @@ Escolha um slug curto (`[a-z][a-z0-9-]`, até 18 chars), escreva o brief no scra
 | fase `spec-pronto` | **Gate.** Leia `spec.md` (e `contrato.md`) da demanda e apresente: objetivo, repos e o que entra em cada PR, decisões e riscos, perguntas em aberto. Pergunte: aprova, ajusta ou quer discutir com o líder? |
 | agente `blocked` | `"$ORQ" ler <agente> 40`, mostre ao usuário **o que está sendo pedido** e espere a decisão. Nunca decida sozinho. Com a decisão: `"$ORQ" teclas <agente> <teclas>` ou o usuário responde direto na pane. Se o diálogo for o "Teach auto mode about your environment?" na subida (o `orq nova/dev/reviver` avisa), o prompt inicial não foi entregue: depois da decisão, rode o `"$ORQ" falar` que o aviso imprimiu. |
 | líder `idle` | `"$ORQ" ler lider-<slug> 40`. Se for `PRONTO PARA PR: <worktree>` e a fase for `implementando`, dispare `"$ORQ" falar lider-<slug> "/jp:pr-open"` (o `orq falar` troca pelo prefixo do plugin instalado) e informe o usuário. Se for `PEDIDO DE LOGIN: /…:devflow …`, peça ao usuário que rode o comando (o login no Dev-flow é dele) e, feito, avise o líder com `"$ORQ" falar`. Se for pergunta, leve ao usuário. Se for só "spec pronto", ignore (o evento de fase cobre). |
+| líder `idle` com `ESCOLHA DE COMPONENTE: <nome> — mockup em <caminho>` | Decisão de produto do usuário. Publique o HTML como Artifact **privado** (como no sf-header) e mostre o link, com as 3 linhas das opções. Com a escolha: `"$ORQ" falar lider-<slug> "componente <nome>: opção <X>"` (ajuste pedido: repasse fiel, e o líder roda outro subagent). Quando o líder escrever o link da issue aberta na lib (registro, não bloqueia), uma linha ao usuário. |
+| líder `idle` pedindo para disparar um comando do fluxo ou propondo push | Cobre as linhas das lições: a lista de **tudo** o que o comando escreve no GitHub (L3) e, em push depois da rodada de HML merjada, "reabre a rodada; próximo comando X, de quem" (L1). Faltando, devolva ao líder antes de levar ao usuário. |
 | líder `idle` com `PRONTO PARA TESTE EM STG: cliente=<X> …` | Rode o **Teste em STG** (seção abaixo) ou, com outro teste rodando, enfileire e diga ao usuário a posição na fila. |
 | agente `morto` | Informe e proponha `"$ORQ" reviver <slug> [repo]`; só execute com o ok do usuário. |
 | linha `github <slug> <repo>#<n> <detalhe>` | Evento novo num PR de demanda (review, aprovado, comentário de revisor, merjado, `deploy_hml`/`deploy_prod`/`validado`, conflito, fechado). Uma linha ao usuário. Se mudar o próximo passo de alguém (aprovado, merjado, deploy), sugira `/orquestra:demandas-prs`. Não aja sozinho, salvo: `merjado` (ou `deploy_hml`) de um PR de **STG** → `"$ORQ" falar lider-<slug> "STG merjado: veja se a demanda chegou ao estado 6 e siga a seção 'Depois do PR aberto: teste em STG'"`. |
 | fase `pr-aberto` | Mostre os links (`"$ORQ" status <slug>`), a ordem de merge que o líder indicou e o veredito do self-review. O self-review roda sempre num **subagent novo**, nunca no contexto de quem implementou; se o líder disser que rodou no próprio contexto, devolva. |
 
 Seja breve ao reportar: uma linha por evento, detalhe só quando pede decisão.
+
+### Kanban: marcos factuais saem sozinhos (decisão de 17/12)
+
+Em demanda com card (`"$ORQ" card <slug>`), os **marcos factuais** se postam no card sem pedir OK, com o texto
+fixo, e o usuário é **avisado a cada post** com uma linha (card, texto) para validar:
+
+| Marco (evento) | Texto |
+|---|---|
+| fase `pr-aberto` | `PRs: <links>. Implementado, aguardando review.` |
+| `merjado`/`deploy_hml` do PR de STG (todos os PRs da demanda em STG) | `Em STG, aguardando validação.` |
+| `validado` | `Validado por <X>, aguardando deploy em PRD.` |
+| `deploy_prod` / PRD merjado e aplicado | `Em PRD.` |
+
+No idioma de quem pediu o card. Comentário com **pergunta** ou com "aguardando <pessoa> desde DD/MM" continua
+**pedindo OK** antes de postar. Demanda sem card (ex.: Ethos) não posta. Se o post falhar, diga e não tente de novo
+sozinho. O quadro mostra "parado há Nd" quando a vez está com outra pessoa há 2 dias ou mais: é a deixa para
+propor o "aguardando" (com OK).
 
 ## Gate
 
@@ -111,3 +130,5 @@ líder nem o dev: eles têm a conversa de implementação e o viés de quem fez.
   do usuário.
 - "fecha X" / "X foi mergeada" → `"$ORQ" fechar <slug>` (mantém worktrees com trabalho não pushado e diz quais).
 - Se `orq falar` falhar por timeout, **não reenvie**: leia a pane e decida com o usuário.
+- Evento `plugin … quadro mudou depois do update: <arquivo>` (lição L5): leia o diff e diga ao usuário se a vez
+  mudou de pessoa sem mudar o estado do PR. Isso é sinal de vocabulário novo do plugin que o quadro não lê.

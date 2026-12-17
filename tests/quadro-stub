@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# stub do orq para o orq-plugin-atualizar (foto do quadro, lição L5): `fila --atualizar` só registra;
+# `prs --quadro` imprime 4 linhas de cabeçalho e uma "vez" que depende da versão do plugin no escopo user,
+# a não ser com STUB_QUADRO_FIXO=1 (quadro igual antes e depois).
+echo "$*" >> "${STUB_CLAUDE_DIR:-/tmp}/quadro-calls"
+case "$1 ${2:-}" in
+  "fila --atualizar") exit 0 ;;
+  "prs --quadro")
+    v="$(jq -r '[.plugins["jaguar-plus@onebeat"][] | select(.scope == "user") | .version][0]' "$ORQ_PLUGINS_JSON")"
+    printf '# Demandas — %s\n\nlinha de abertura\n\n' "$(date +%H:%M:%S)"
+    if [ "${STUB_QUADRO_FIXO:-}" = 1 ]; then echo "| q | Guilherme: review |"; else echo "| q | vez com o plugin $v |"; fi ;;
+  *) exit 1 ;;
+esac

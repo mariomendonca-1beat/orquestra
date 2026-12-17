@@ -15,7 +15,7 @@ Como funciona:
 - **O que houve:** para resolver o conflito do #465 contra `production`, o líder propôs dar push de um merge de `production` na branch. O usuário aprovou e o push foi feito. Depois disso, o `/jp:flow` passou o #465 para `6a` (rodada de HML a reabrir, `pr-open --restage-via-merge`). Esse comando tem `disable-model-invocation` e precisa ser digitado por uma pessoa.
 - **Causa:** o fluxo trata qualquer commit depois do merge da rodada de HML como rodada nova, mesmo um merge que não muda o que o PR entrega. O líder não mediu o efeito no flow antes de propor o push, e o orquestrador repassou a proposta sem perguntar. A rodada nova era inevitável, porque resolver o conflito exige commit. O que faltou foi avisar o custo antes.
 - **Regra proposta:** antes de propor push numa branch cuja rodada de HML já foi merjada, o líder roda o `/jp:flow` (ou raciocina pelo estado) e diz na proposta: "isso reabre a rodada de HML (6a); o próximo passo é `<comando>`, e quem dispara é `<pessoa>`". O orquestrador cobra essa linha antes de levar o OK ao usuário.
-- **Status:** proposta
+- **Status:** aprovada (aplicada em `prompts/lider.md` (regra 7), `prompts/dev.md` (passo 6) e `skills/orquestrador/SKILL.md`; demanda fluxo-agentes, 17/12/2026)
 
 ## L2 — PR de outra pessoa assumido foi para o líder da demanda dependente
 
@@ -31,7 +31,7 @@ Como funciona:
 - **O que houve:** o `/jp:pr-open --restage-via-merge` abriu o #631 e postou um comentário-ponteiro no PR de PROD #465 (PR do Igor). O ensaio do líder não avisou desse comentário, e a regra é não comentar em PR sem OK.
 - **Causa:** o ensaio descreveu só a branch e o PR novo, não todos os efeitos colaterais do script (comentários, edição de corpo, eventos).
 - **Regra proposta:** antes de pedir que o usuário dispare uma skill do fluxo, o líder lista **tudo** o que ela escreve no GitHub (PRs, comentários, corpo, eventos), lendo a skill ou o script, e o orquestrador repassa essa lista junto com o pedido.
-- **Status:** proposta
+- **Status:** aprovada (aplicada em `prompts/lider.md` (regra 6) e `skills/orquestrador/SKILL.md`; demanda fluxo-agentes, 17/12/2026)
 
 ## L4 — validado em PR de outra pessoa é recusado pelo Dev-flow
 
@@ -47,7 +47,7 @@ Como funciona:
 - **O que houve:** depois de atualizar o plugin jaguar-plus de 0.47.0 para 0.48.0 (estados e avisos do motor em inglês), o quadro passou a pôr "Você" na validação do CS (estado 6) e na liberação de PRD (6b), e sumiram os recados do CS e o merge do beta #785 para o Guilherme.
 - **Causa:** o mapeamento estado→pessoa do orq-quadro.jq lê o vocabulário antigo, e ninguém comparou o quadro antes e depois da atualização.
 - **Regra proposta:** antes de atualizar o plugin, guardar o quadro; depois, rodar de novo e comparar. O quadro lê os dois vocabulários até a 0.49.0.
-- **Status:** leitura dos dois vocabulários aprovada (aplicada em `scripts/orq-prs.jq`, `item_fila_pt`, demanda quadro-v2); "guardar e comparar o quadro antes e depois de atualizar o plugin" continua proposta
+- **Status:** leitura dos dois vocabulários aprovada (aplicada em `scripts/orq-prs.jq`, `item_fila_pt`, demanda quadro-v2); "guardar e comparar o quadro antes e depois de atualizar o plugin" aprovada (aplicada em `scripts/orq-plugin-atualizar` (`foto_quadro`: o quadro antes e depois, diff e evento) e `skills/orquestrador/SKILL.md`; demanda fluxo-agentes, 17/12/2026)
 
 ## L6 — o card puxado do kanban veio sem comentários, Mystery Analysis e PRs ligados
 
@@ -63,7 +63,7 @@ Como funciona:
 - **O que houve:** o script do `/jp:branch-open` trocou a branch do checkout principal do jaguar-plus-frontend (estava em `feat/catalog-management-coluna-tag`) ao cortar a branch da demanda. Sem mudanças pendentes, o líder devolveu o checkout à branch original e criou a worktree.
 - **Causa:** o branch-open corta a branch no repositório atual; rodado a partir do checkout principal, ele mexe no que o usuário tem aberto.
 - **Regra proposta:** o líder/dev roda o branch-open (ou `git worktree add -b`) a partir da worktree da demanda, nunca no checkout principal; antes, conferir `git branch --show-current` do checkout principal e confirmar que nada mudou depois.
-- **Status:** proposta
+- **Status:** aprovada (aplicada em `prompts/lider.md` (demanda de um repo só) e `prompts/dev.md` (passo 3): conferir a branch do checkout principal e da worktree depois de cada script do plugin; demanda fluxo-agentes, 17/12/2026)
 
 - **Recorrência (07/12):** de novo no loc-export-awlab (self-review) e no forecast-filtros (pr-open): o script do plugin deixou a worktree da demanda em `master`; a branch e os PRs no remoto ficaram certos.
 
@@ -79,13 +79,13 @@ Como funciona:
 - **O que houve:** no primeiro uso do `orq stg sf-aprov-upload prompt`, o comando recusou: o spec (de 26/11) tem a seção como `## 5. Critérios de aceite (STG, cliente 150)`, e o `criterios_do_spec` só aceita `## Critérios de aceite`. O prompt foi montado à mão com o mesmo template.
 - **Causa:** os specs antigos numeram as seções; o padrão do awk não admite número antes do título.
 - **Regra proposta:** aceitar `## <n>. Critérios de aceite…` no `criterios_do_spec` (e teste com fixture numerada).
-- **Status:** proposta
+- **Status:** aprovada (aplicada em `scripts/orq` (`criterios_do_spec`) e `tests/run.sh`; demanda fluxo-agentes, 17/12/2026)
 
 ## L10 — teste em STG: upload no iframe do beta e critério desatualizado no spec (09/12/2026)
 - **O que houve:** no teste do sf-aprov-upload (Ethos), o subagent não conseguiu subir nenhum arquivo: a tela roda num iframe de outra origem (app-beta-staging) e a extensão do Chrome não alcança o input de arquivo dentro dele. Ele também marcou ❌ no critério 13 (arquivo com a quantidade bruta) e ⚠️ no 1 (sem aba `_meta`), mas os dois foram mudados por decisões posteriores (§8.2 e §8.11 do spec, 27/11), que a seção "Critérios de aceite" não refletia.
 - **Causa:** o template do teste não sabe do limite do iframe; e o spec acumula decisões em seções novas sem reescrever os critérios, que são a única régua que o testador recebe.
 - **Regra proposta:** (1) no `prompts/teste-stg.md`, dizer que upload/seletor de arquivo dentro do iframe do beta não é alcançável: preparar os arquivos e devolver como pedido ao usuário; (2) no `prompts/lider.md`, toda decisão que muda um critério reescreve o critério na seção "Critérios de aceite".
-- **Status:** proposta
+- **Status:** aprovada (aplicada em `prompts/teste-stg.md` (upload no iframe vira pedido) e `prompts/lider.md` (Fase 1, passo 5); demanda fluxo-agentes, 17/12/2026)
 
 - 2026-12-09 (supply-aprov): o `checks.sh` do `jp:pr-self-review` (plugin 0.48.0) marcou ❌ "Dependência fora da declaração: onebeatco/-#1193" porque leu o bullet "Não merjar antes de: - #1193" do rodapé (o próprio PR de HML do par) como PR de outro repo. Falso positivo do parser; o subagent de self-review julgou e seguiu. Vale reportar ao plugin.
 

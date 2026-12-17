@@ -46,6 +46,13 @@ def rot_pr($cfg; $prs; $repo; $n):
 def eh_comando: test("^(/|pr-|flow |orq )");
 def soHML: test("(?i)\\(\\s*(só HML|so HML|revert)");
 
+# "(parado há N dias)" quando a vez é de outra pessoa (não você) há 2 dias ou mais. `parada` vem da fila do
+# flow ("4h", "1d", "3d"); a conta é dela, e o quadro não olha o relógio.
+def PARADO_MIN_DIAS: 2;
+def parado_txt($cfg; $p; $parada):
+  if $p == null or $p == $cfg.voce or $p == "?" or (($parada // "") | test("^[0-9]+d$") | not) then ""
+  else ($parada | rtrimstr("d") | tonumber) as $n
+    | if $n >= PARADO_MIN_DIAS then " (parado há \($n) dias)" else "" end end;
 # um item do Próximo: {repo, pr, pessoa, texto, nivel: "alerta"|"normal"|"info", rank, decisao, segura, fase}
 def itens_fila($cfg; $d; $r; $apr; $todas):
   [ $r.fila[] as $it
@@ -97,7 +104,8 @@ def itens_fila($cfg; $d; $r; $apr; $todas):
                texto: "\($rot), PR de \($dono): o flow aponta \($it.rotulo // $it.label) para você — combinar com \($dono)",
                nivel: "alerta", decisao: false, acao: $it.acao, info: null}
           else
-        {repo: $r.repo, pr: $n, rank: ($it.state | RANK[.] // 2), state: $it.state, pessoa: $q.p, texto: $q.a,
+        {repo: $r.repo, pr: $n, rank: ($it.state | RANK[.] // 2), state: $it.state, pessoa: $q.p,
+           texto: ($q.a + (parado_txt($cfg; $q.p; $it.parada))),
            nivel: (if ($it.state | IN("7b", "ORDEM_QUEBRADA")) or $it.alerta == true then "alerta" else "normal" end),
            decisao: ($it.state == "ORDEM_QUEBRADA"),
            acao: $it.acao,
