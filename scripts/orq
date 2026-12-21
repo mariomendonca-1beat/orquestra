@@ -35,7 +35,7 @@ dir_demanda() { echo "$ESTADO/$1"; }
 # calado; --se-livre: se já há uma rodando (lock do orq-painel), esta não roda. ORQ_PAINEL=0 desliga.
 painel_completo() {
   [ "${ORQ_PAINEL:-1}" != 0 ] || return 0
-  date +%s > "$ESTADO/.painel-completo.em"
+  date +%s > "$ESTADO/.painel-completo.em.tmp.$$" && mv "$ESTADO/.painel-completo.em.tmp.$$" "$ESTADO/.painel-completo.em"
   ( ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-painel" --se-livre </dev/null >/dev/null 2>&1 & )
 }
 
@@ -45,9 +45,11 @@ painel_completo() {
 painel_vencido() {
   local min="${ORQ_PAINEL_MIN:-15}" ult agora
   case "$min" in ''|*[!0-9]*) min=15 ;; esac
+  min=$(( 10#$min ))   # base 10: "08" não vira octal (e o set -e não derruba o esperar)
   [ "$min" -gt 0 ] || return 1
   ult="$(cat "$ESTADO/.painel-completo.em" 2>/dev/null || true)"
   case "$ult" in ''|*[!0-9]*) return 0 ;; esac
+  ult=$(( 10#$ult ))
   agora="$(date +%s)"
   [ "$ult" -le "$agora" ] || return 0
   [ $(( agora - ult )) -ge $(( min * 60 )) ]

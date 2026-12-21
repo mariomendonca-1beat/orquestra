@@ -803,6 +803,13 @@ limpa; ha 60 > "$PEM"; pe ORQ_PAINEL_MIN=2
 nao_regravou && ok "ORQ_PAINEL_MIN=2: 1 min não regrava" || nok "ORQ_PAINEL_MIN=2 regravou com 1 min"
 limpa; ha 840 > "$PEM"; pe ORQ_PAINEL_MIN=abc
 nao_regravou && ok "ORQ_PAINEL_MIN inválido vale 15" || nok "ORQ_PAINEL_MIN inválido regravou com 14 min"
+limpa; ha 300 > "$PEM"; pe ORQ_PAINEL_MIN=08
+nao_regravou && ok "ORQ_PAINEL_MIN=08: 5 min não regrava" || nok "ORQ_PAINEL_MIN=08 com 5 min regravou ($out)"
+tem "e o esperar não morre com 08" "nada relevante mudou em 1s"
+limpa; ha 540 > "$PEM"; pe ORQ_PAINEL_MIN=08
+regravou && ok "ORQ_PAINEL_MIN=08 é 8 min (não octal): 9 min regrava" || nok "ORQ_PAINEL_MIN=08 com 9 min não regravou ($out)"
+limpa; echo 09 > "$PEM"; pe
+regravou && ok "hora '09' (corrompida) conta como antiga, sem erro" || nok "hora 09: $out"
 limpa; echo lixo > "$PEM"; pe
 regravou && ok "hora ilegível conta como vencida" || nok "hora ilegível não regravou"
 limpa; echo $(( $(date +%s) + 3600 )) > "$PEM"; pe
