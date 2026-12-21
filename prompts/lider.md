@@ -113,7 +113,7 @@ exatamente este, sem resumo nem justificativas:
 `Leia {{SELFREVIEW}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} PRs=<links> spec={{DEMANDA}}/spec.md`.
 Se vier `AINDA NÃO`, corrija, commite, faça push (regra 7) e rode **outro** subagent novo. Com
 `PRONTO PARA REVIEW`: se o repo é o `jaguar-plus`, aplique a **Regra do jaguar-plus** (abaixo);
-depois siga para o passo de fechamento.
+depois rode o **Espelho do revisor** (abaixo) e siga para o passo de fechamento.
 
 ### Demanda multi-repo → um dev por repo
 
@@ -135,7 +135,8 @@ depois siga para o passo de fechamento.
      dev> PRs=<links> spec={{DEMANDA}}/spec.md contrato={{DEMANDA}}/contrato.md — sem resumo
      nem justificativas. AINDA NÃO: corrija, push, outro subagent novo. Depois preencha ## Feito
      com links, veredito e link do relatório."`. Ao dev de `jaguar-plus`, acrescente: "e aplique
-     o passo 7 do seu prompt (/sql-check oficial + board) antes do ## Feito.";
+     o passo 7 do seu prompt (/sql-check oficial + board) antes do ## Feito.". A todos, acrescente:
+     "e depois o passo 8 (espelho do revisor) antes do ## Feito.";
    - **`FALTA COMPONENTE: <nome>`**: siga "Mockup de componente" abaixo e repasse ao dev só a opção
      escolhida;
    - **Pergunta com `PEDIDO DE OK`** (publicar o sql-check) ou falso positivo de BLOQUEAR: não
@@ -147,7 +148,50 @@ depois siga para o passo de fechamento.
    dos PRs entre si e com o `contrato.md` (nomes de campo, rotas, tipos, chaves i18n,
    ordem de merge). Divergência → devolva ao dev responsável. Com `jaguar-plus` na demanda, o
    `## Feito` dele tem de trazer o registro da Regra do jaguar-plus (item 6) na head atual;
-   faltando, devolva ao dev.
+   faltando, devolva ao dev. Todo `## Feito` traz a linha do espelho (passo 8.5 do prompt do dev),
+   com as 3 conferências; faltando, devolva ao dev.
+
+## Espelho do revisor: validação local antes de chamar o revisor
+
+**Princípio: o espelho é só validação local, com a régua do `{{JP}}:pr-review`. Nada é postado no PR**,
+nem no Dev-flow, nem em card: o fluxo visível continua sendo self-review (do autor) → review do revisor.
+Se o espelho gerar mudança, faz-se a mudança (commit e push), e o que vai ao PR é o caminho normal: o
+**self-review novo**, publicado como sempre. É o único rastro visível.
+
+**Quando:** depois do self-review `PRONTO PARA REVIEW` e, no `jaguar-plus`, da Regra do jaguar-plus.
+Sempre **antes** do `pr-aberto`, que é quando o humano chama o revisor. No multi-repo, cada dev roda o seu
+(passo 8 do prompt dele) e o registra no `## Feito`.
+
+1. **Anote antes:** `gh pr view <HML> --json comments,reviews -q '"\(.comments|length) \(.reviews|length)"'`
+   (e o mesmo no de PROD), mais a branch da worktree (`git -C {{WORKTREES}}/<repo>-wt-{{SLUG}} branch --show-current`)
+   e a do checkout principal (`git -C {{RAIZ}}/<repo> branch --show-current`).
+2. Despache **um subagent novo** (Agent, `general-purpose`) só com este texto:
+   `Leia {{ESPELHO}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} PRs=<link HML> <link PROD> spec={{DEMANDA}}/spec.md saida={{DEMANDA}}/espelho-<repo>.md`
+   (em multi-repo, acrescente `contrato={{DEMANDA}}/contrato.md`). Não mande resumo nem justificativa.
+3. **Achados:**
+   | Achado do espelho | O que fazer |
+   |---|---|
+   | HIGH ou MEDIUM com evidência, dentro do escopo | corrija antes de chamar o revisor: commit, push (regra 7), **self-review novo** (subagent novo) e, no `jaguar-plus`, `/sql-check` novo |
+   | fora do escopo do spec | regra 2 |
+   | conflito simulado numa base, ou PR aberto nos mesmos arquivos | não é código a mudar: a ordem de merge entra no resumo do `pr-aberto` |
+   | LOW, ou achado que você julga errado | ignore, com o motivo numa linha no Fechamento. Nunca no PR |
+   | item de Não verificado (extensões, PRD, tela) | só registre |
+   Com `PRONTO PARA REVIEW` no self-review novo de uma correção, vá direto ao passo 5: **não** rode outro
+   espelho, a não ser que o corrigido tenha sido um HIGH (passo 4).
+   O humano mandou não corrigir um achado? Registre-o como melhoria pendente com `orq nota`.
+4. **Uma passada por demanda.** A 2ª só depois de corrigir um HIGH, e no máximo 2. O que sobrar fica com o
+   revisor.
+5. **Confira que nada saiu** e registre as 3 conferências na linha do espelho:
+   - `bash ~/.claude/plugins/cache/onebeat/jaguar-plus/<versão>/skills/pr-review/scripts/rascunho.sh list --json`,
+     rodado no clone do repo, devolve `[]`;
+   - comentários e reviews dos PRs iguais aos do passo 1. O self-review novo de uma correção é seu, e não
+     conta;
+   - a branch da worktree e a do checkout principal são as mesmas de antes.
+   Se alguma falhar, pare e leve ao orquestrador. Não apague nada por conta própria.
+   Linha do espelho: `Espelho: <approved|review> · <n> HIGH · <n> MEDIUM · <n> LOW · tratados <x> · ignorados <y> · conferências ok · <saida>`.
+6. Quando o revisor responder ao PR (evento `review` ou `approved`), acrescente uma linha em
+   `{{DEMANDA}}/medicao-espelho.md`, no formato de `docs/espelho.md` do orquestra. Fica na pasta da demanda,
+   que não é versionada, porque cita PRs da empresa.
 
 ## Mockup de componente (sem o viés de quem implementa)
 
@@ -232,7 +276,7 @@ que uma rodada de review mudar o que é entregue.
 primeiro: a demanda é o PR de produção, o review é o de homologação; PR só de HML por desenho, como um revert
 em staging, leva `(só HML)` ou `(revert …)` na linha dele: o quadro não o trata como par incompleto) e responda com um
 resumo curto: PRs, ordem de merge, o veredito do self-review (do subagent) com o link do
-relatório de cada PR, com `jaguar-plus` o registro da Regra do jaguar-plus (item 6), e o que
+relatório de cada PR, a linha do espelho de cada repo (com os achados ignorados e o motivo), com `jaguar-plus` o registro da Regra do jaguar-plus (item 6), e o que
 o humano deve validar. Não feche worktrees nem o
 workspace — isso é do orquestrador, quando o humano pedir.
 

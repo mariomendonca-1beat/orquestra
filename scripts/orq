@@ -99,13 +99,15 @@ h() { "$HERDR" "$@"; }
 # {{DEVFLOW_LOGIN}} o subcomando de login do devflow daquela versão (ADR 0019 do plugin).
 # O self-review do subagent também é renderizado, na pasta da demanda, e é ele que
 # {{SELFREVIEW}} aponta. A passada de UI (antes do PR) idem, em {{REVIEWUI}}, e o mockup de componente
-# sem viés em {{MOCKUP}}. {{MAPAS}} é a pasta dos mapas "tipo de mudança → skill" por repo; uma linha
+# sem viés em {{MOCKUP}}. O espelho do revisor (a régua do pr-review, só validação local, nada no PR)
+# em {{ESPELHO}}. {{MAPAS}} é a pasta dos mapas "tipo de mudança → skill" por repo; uma linha
 # só com {{MAPA_SKILLS}} vira o mapa do {{REPO}} (prompts/mapa-skills/<repo>.md), ou some se não houver.
 renderizar() { # template destino slug [repo branch worktree]
   local sr; sr="$(dir_demanda "$3")/.prompt-self-review.md"
   _renderizar "$ORQ_HOME/prompts/self-review.md" "$sr" "$3"
   _renderizar "$ORQ_HOME/prompts/review-ui.md" "$(dir_demanda "$3")/.prompt-review-ui.md" "$3"
   _renderizar "$ORQ_HOME/prompts/mockup.md" "$(dir_demanda "$3")/.prompt-mockup.md" "$3"
+  _renderizar "$ORQ_HOME/prompts/espelho.md" "$(dir_demanda "$3")/.prompt-espelho.md" "$3"
   _renderizar "$1" "$2" "$3" "${4:-}" "${5:-}" "${6:-}"
 }
 _renderizar() { # template destino slug [repo branch worktree]
@@ -117,6 +119,7 @@ _renderizar() { # template destino slug [repo branch worktree]
       -e "s|{{MOCKUP}}|$(dir_demanda "$3")/.prompt-mockup.md|g" -e "s|{{MAPAS}}|$ORQ_HOME/prompts/mapa-skills|g" \
       -e "s|{{SELFREVIEW}}|$(dir_demanda "$3")/.prompt-self-review.md|g" \
       -e "s|{{REVIEWUI}}|$(dir_demanda "$3")/.prompt-review-ui.md|g" \
+      -e "s|{{ESPELHO}}|$(dir_demanda "$3")/.prompt-espelho.md|g" \
       -e "s|{{JP}}|$PLUGIN_PREFIXO|g" -e "s|{{DEVFLOW_LOGIN}}|$login|g" \
       -e "s|{{DEMANDA}}|$(dir_demanda "$3")|g" -e "s|{{REPO}}|${4:-}|g" \
       -e "s|{{BRANCH}}|${5:-}|g" -e "s|{{WORKTREE}}|${6:-}|g" "$1" > "$2"
