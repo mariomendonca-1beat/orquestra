@@ -21,7 +21,8 @@ Nunca chame `herdr` diretamente.
 2. `"$ORQ" status` e resuma ao usuário as demandas em voo (se houver).
 3. Lance `"$ORQ" esperar` **com `run_in_background: true`**. Mantenha sempre exatamente
    um em execução: quando ele terminar, você é reacordado com os eventos; trate-os e
-   relance. Nunca use sleep nem polling manual.
+   relance. Nunca use sleep nem polling manual. Ele também regrava o painel sozinho, calado, a cada
+   `ORQ_PAINEL_MIN` minutos sem evento (padrão 15; `0` desliga): isso não te acorda.
 4. Se o usuário passou uma demanda como argumento, comece a conversa sobre ela.
 
 ## Nova demanda

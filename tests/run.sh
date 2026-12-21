@@ -770,6 +770,64 @@ echo implementando > "$EQ/q-impl/estado"; ORQ_ESTADO="$EQ" "$ORQ" esperar --max 
 rm -f "$IQ"; ORQ_ESTADO="$EQ" ORQ_PAINEL=1 "$ORQ" esperar --max 1 >/dev/null 2>&1; sleep 1
 [ ! -e "$IQ" ] && ok "sem evento, não regrava" || nok "regravou sem evento"
 
+echo "painel: refresh periódico no esperar"
+PEM="$EQ/.painel-completo.em"
+[ -s "$PEM" ] && ok "leitura completa grava a hora em .painel-completo.em" || nok "sem .painel-completo.em"
+# esperar global de 1 s com tudo falso; $1.. = env extra. Devolve a saída em $out.
+pe() { out="$(env ORQ_ESTADO="$EQ" ORQ_PAINEL=1 ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" \
+  ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_PLUGINS_JSON="$T/plugins.json" "$@" "$ORQ" esperar --max 1 2>&1)"; }
+# regravou? espera a leitura em segundo plano terminar (até 20 s); sem leitura, olha 2 s
+regravou() { local i
+  for i in $(seq 1 40); do [ -s "$IQ" ] && [ ! -e "$EQ/.painel.lock" ] && return 0; sleep 0.5; done; return 1; }
+nao_regravou() { sleep 2; [ ! -e "$IQ" ] && [ ! -e "$STUB_DIR/gh-calls" ]; }
+limpa() { rm -f "$IQ" "$STUB_DIR"/gh-*; }
+ha() { echo $(( $(date +%s) - $1 )); }   # epoch de N segundos atrás
+
+limpa; ha 960 > "$PEM"; pe
+regravou && ok "16 min sem leitura e sem evento: regrava" || nok "não regravou com o intervalo vencido"
+[ -e "$STUB_DIR/gh-calls" ] && ok "e com leitura completa (GitHub)" || nok "regravou sem ler o GitHub"
+tem "e o esperar fica calado (sem evento)" "nada relevante mudou em 1s"
+echo "$out" | grep -q EVENTOS && nok "refresh periódico virou evento: $out" || ok "refresh periódico não acorda o orquestrador"
+[ $(( $(date +%s) - $(cat "$PEM") )) -lt 60 ] && ok "a hora da leitura avança" || nok "hora não avançou: $(cat "$PEM")"
+limpa; pe
+nao_regravou && ok "relançar logo depois não lê de novo" || nok "relançar leu de novo"
+limpa; ha 840 > "$PEM"; pe
+nao_regravou && ok "14 min: ainda não regrava" || nok "regravou antes do intervalo"
+limpa; ha 960 > "$PEM"; pe ORQ_PAINEL_MIN=0
+nao_regravou && ok "ORQ_PAINEL_MIN=0 desliga o periódico" || nok "ORQ_PAINEL_MIN=0 regravou"
+limpa; ha 960 > "$PEM"; pe ORQ_PAINEL=0
+nao_regravou && ok "ORQ_PAINEL=0 desliga tudo" || nok "ORQ_PAINEL=0 regravou"
+limpa; ha 180 > "$PEM"; pe ORQ_PAINEL_MIN=2
+regravou && ok "ORQ_PAINEL_MIN=2: 3 min regrava" || nok "ORQ_PAINEL_MIN=2 não regravou com 3 min"
+limpa; ha 60 > "$PEM"; pe ORQ_PAINEL_MIN=2
+nao_regravou && ok "ORQ_PAINEL_MIN=2: 1 min não regrava" || nok "ORQ_PAINEL_MIN=2 regravou com 1 min"
+limpa; ha 840 > "$PEM"; pe ORQ_PAINEL_MIN=abc
+nao_regravou && ok "ORQ_PAINEL_MIN inválido vale 15" || nok "ORQ_PAINEL_MIN inválido regravou com 14 min"
+limpa; echo lixo > "$PEM"; pe
+regravou && ok "hora ilegível conta como vencida" || nok "hora ilegível não regravou"
+limpa; echo $(( $(date +%s) + 3600 )) > "$PEM"; pe
+regravou && ok "hora no futuro conta como vencida" || nok "hora no futuro não regravou"
+limpa; rm -f "$PEM"; pe
+regravou && ok "sem arquivo de hora: regrava" || nok "sem arquivo de hora não regravou"
+# evento continua regravando na hora, dentro do intervalo e com o periódico desligado
+limpa; date +%s > "$PEM"; echo pr-aberto > "$EQ/q-impl/estado"; pe ORQ_PAINEL_MIN=0
+tem "fase nova ainda vira evento" "q-impl pr-aberto"
+regravou && ok "fase nova regrava na hora, com o periódico desligado" || nok "fase nova não regravou"
+echo implementando > "$EQ/q-impl/estado"; ORQ_ESTADO="$EQ" "$ORQ" esperar --max 1 >/dev/null 2>&1
+# evento só de agente (que sozinho não regrava) com o intervalo vencido: devolve o evento e regrava
+echo "lider-q-impl w9:p1 w9 lider - -" >> "$EQ/q-impl/agentes"; echo "lider-q-impl working w9:p1" >> "$STUB_DIR/agents"
+ORQ_ESTADO="$EQ" "$ORQ" esperar --max 1 >/dev/null 2>&1   # base com o líder trabalhando
+status_stub lider-q-impl idle
+limpa; date +%s > "$PEM"; pe
+tem "líder idle vira evento" "lider-q-impl lider idle"
+nao_regravou && ok "evento só de agente dentro do intervalo não regrava" || nok "evento de agente regravou"
+status_stub lider-q-impl working; ORQ_ESTADO="$EQ" "$ORQ" esperar --max 1 >/dev/null 2>&1; status_stub lider-q-impl idle
+limpa; ha 960 > "$PEM"; pe
+tem "líder idle com o intervalo vencido: devolve o evento" "lider-q-impl lider idle"
+regravou && ok "e regrava o painel" || nok "evento de agente com intervalo vencido não regravou"
+sed -i '' '/^lider-q-impl /d' "$EQ/q-impl/agentes" "$STUB_DIR/agents" 2>/dev/null || sed -i '/^lider-q-impl /d' "$EQ/q-impl/agentes" "$STUB_DIR/agents"
+ORQ_ESTADO="$EQ" "$ORQ" esperar --max 1 >/dev/null 2>&1; limpa
+
 echo "painel --servir"
 PORTA=$(( 20000 + $$ % 20000 ))
 srv() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \

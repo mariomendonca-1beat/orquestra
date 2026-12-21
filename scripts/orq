@@ -35,7 +35,22 @@ dir_demanda() { echo "$ESTADO/$1"; }
 # calado; --se-livre: se já há uma rodando (lock do orq-painel), esta não roda. ORQ_PAINEL=0 desliga.
 painel_completo() {
   [ "${ORQ_PAINEL:-1}" != 0 ] || return 0
+  date +%s > "$ESTADO/.painel-completo.em"
   ( ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-painel" --se-livre </dev/null >/dev/null 2>&1 & )
+}
+
+# refresh periódico do painel no esperar global: vencido quando passaram ORQ_PAINEL_MIN minutos (padrão 15;
+# 0 desliga; não numérico vale 15) desde a última leitura completa, cuja hora fica em demandas/.painel-completo.em
+# (gravada pelo painel_completo ao disparar e pelo orq-painel ao terminar). Sem arquivo, inválido ou no futuro: vencido.
+painel_vencido() {
+  local min="${ORQ_PAINEL_MIN:-15}" ult agora
+  case "$min" in ''|*[!0-9]*) min=15 ;; esac
+  [ "$min" -gt 0 ] || return 1
+  ult="$(cat "$ESTADO/.painel-completo.em" 2>/dev/null || true)"
+  case "$ult" in ''|*[!0-9]*) return 0 ;; esac
+  agora="$(date +%s)"
+  [ "$ult" -le "$agora" ] || return 0
+  [ $(( agora - ult )) -ge $(( min * 60 )) ]
 }
 
 # regrava o painel só com dados locais (PRs da última leitura), em segundo plano e calado,
@@ -444,9 +459,12 @@ cmd_esperar() {
     done <<< "$atual"
     # agentes que sumiram do registro não importam; os que sumiram do herdr viram 'morto'
     echo "$atual" > "$snapf"
+    # o painel acompanha, sem segurar o esperar: evento do GitHub ou fase nova regravam com leitura completa
+    # na hora; sem isso, regrava quando o intervalo venceu (painel_vencido), calado, mesmo sem evento
+    if [ "$escopo" = global ] && [ "${ORQ_PAINEL:-1}" != 0 ]; then
+      if echo "$mudou" | grep -qE '^(github|F) ' || painel_vencido; then painel_completo; fi
+    fi
     if [ -n "$mudou" ]; then
-      # o painel acompanha: evento do GitHub ou fase nova regravam com leitura completa, sem segurar o esperar
-      if [ "$escopo" = global ] && echo "$mudou" | grep -qE '^(github|F) '; then painel_completo; fi
       echo "EVENTOS:"
       echo "$mudou" | sed -e '/^$/d' -e 's/^F /fase    /' -e 's/^A /agente  /'
       return 0
@@ -751,7 +769,8 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
                                       --local não lê o GitHub nem a fila (só lê; dispensa o
                                       herdr). nova/estado/fechar/segurar regravam o local; o
                                       esperar global regrava completo a cada evento do GitHub
-                                      ou fase nova. A página recarrega sozinha (~2,5 min)
+                                      ou fase nova e, sem evento, a cada ORQ_PAINEL_MIN min
+                                      (padrão 15; 0 desliga). A página recarrega sozinha (~2,5 min)
   orq painel --servir [--porta N]     serve o painel em http://127.0.0.1:N/ (padrão 8765; só
                                       nesta máquina) com o botão "Atualizar agora"
   orq prs --quadro [--rapido]         o quadro das demandas (o /demandas-prs): situação, próximo

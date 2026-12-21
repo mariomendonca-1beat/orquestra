@@ -175,5 +175,7 @@ while IFS= read -r -d '' f && IFS= read -r -d '' html; do
   printf '%s' "$html" > "$dest.tmp.$$" && mv "$dest.tmp.$$" "$dest"
 done < "$T/paginas"
 
+# leitura completa (GitHub, ou a análise do orq prs): o esperar conta o refresh periódico a partir daqui
+if [ "$modo" != local ]; then date +%s > "$ESTADO/.painel-completo.em.tmp.$$" && mv "$ESTADO/.painel-completo.em.tmp.$$" "$ESTADO/.painel-completo.em"; fi
 echo "file://$ESTADO/painel.html"
 [ -z "$abrir" ] || open "$ESTADO/painel.html" 2>/dev/null || true
