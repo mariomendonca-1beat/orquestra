@@ -303,7 +303,7 @@ O orquestrador te avisa quando o PR de STG for merjado (ou quando o humano pedir
    escreva no `resumo.md` "pronto para PRD" sem a aprovação do CS ou a liberação explícita do humano para esta
    demanda, que chega pelo orquestrador; nunca presuma a exceção.
    - Se for gravar o `validado` sem o CS, **antes** declare com `{{JP}}:flow deps`, no PR de PRD de cada repo, a
-     dependência de produção sem PR `Aprovação do CS: <itens>` (sem citar `#n`). O plano do comando vai antes ao
-     orquestrador (regra 6).
+     dependência de produção sem PR `Aprovação do CS: <itens>` (sem citar `#n`). Se ele já foi
+     gravado sem o CS, declare assim que perceber. O plano do comando vai antes ao orquestrador (regra 6).
    - Rodada nova de STG depois da aprovação do CS: a aprovação **não vale mais**, e o CS confere de novo. Mantenha a
      linha antiga e declare outra, `Aprovação do CS (rodada de dd/mm): <itens>`.

@@ -129,16 +129,21 @@ o PRD.
      "já testamos" ou a dispensa do nosso teste em STG não são liberação. Na dúvida, pergunte.
 
    Nos dois casos, registre com data: `"$ORQ" nota <slug> "dd/mm: CS aprovou (<itens>)"` ou
-   `"$ORQ" nota <slug> "dd/mm: PRD liberado sem CS pelo usuário"`.
+   `"$ORQ" nota <slug> "dd/mm: PRD liberado sem CS pelo usuário"`. A nota é uma só por demanda e a nova apaga a
+   anterior: ao trocá-la, repita esse registro no texto novo.
 2. **`validado` sem o CS:** **antes** de gravar o evento, declare no Dev-flow, com `/jp:flow deps --pr <PRD>`, uma
    dependência de produção sem PR: `Aprovação do CS: <itens>`, ambiente Production, no PR de PRD de **cada** repo
-   da demanda. Assim o revisor vê o PR em Espera e não há janela em que ele pareça livre. O texto não cita PR
-   (`#n`): com número, o plugin mede o PR citado e recusa a baixa. O comando mostra o plano: leve-o ao usuário
+   da demanda. Assim o revisor vê o PR em Espera e não há janela em que ele pareça livre. Troque `<itens>` pelo
+   que o CS vai conferir (linha com `<…>` é descartada) e não cite PR (`#n`): linha que começa por um PR é medida
+   por ele, e a baixa é recusada. Se o `validado` já saiu sem o CS (gravado por outra pessoa, ou demanda antiga em
+   `6b`), declare assim que perceber. O comando mostra o plano: leve-o ao usuário
    antes do sim (L3).
 3. **Enquanto a aprovação está pendente**, toda mensagem ou fila para o revisor marca o PR com "não merjar em PRD
-   até o CS aprovar". A dependência só avisa: ela não impede o merge no GitHub.
+   até o CS aprovar". A dependência só avisa: ela não impede o merge no GitHub. Se o quadro ou o `orq prs`
+   disser "merjar (PRD)" nesse meio-tempo, não repasse sem essa marca.
 4. **O CS aprovou:** registre a nota e dê baixa em cada PR de PRD:
    `/jp:flow dep-met <linha> --env production --note "CS aprovou em dd/mm" --pr <PRD>`.
+   Em demanda com card, poste então o marco `Validado por <X>, aguardando deploy em PRD.`.
    **O usuário liberou sem CS:** registre a nota e retire a linha com `/jp:flow deps`, com o motivo. Não dê baixa
    como atendida: o CS não aprovou.
 5. **Rodada nova de STG depois da aprovação do CS:** a aprovação **não vale mais**, e o CS confere de novo. A linha
