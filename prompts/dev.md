@@ -77,9 +77,8 @@ mensagens aqui, e você responde **por arquivo**.
      foi merjada (`/{{JP}}:flow`): se foi, o push a reabre (`6a`), então escreva isso em `## Pergunta` com o
      próximo comando e de quem ele é, e pare (lição L1). Senão, faça push e despache **outro** subagent
      novo (nunca reaproveite o anterior);
-   - com `PRONTO PARA REVIEW`, siga para o passo 7 se o repo é o `jaguar-plus`; senão,
-     preencha `## Feito` com os links dos PRs, o veredito da última passada e o link do
-     relatório. Pare.
+   - com `PRONTO PARA REVIEW`, siga para o passo 7 se o repo é o `jaguar-plus`; senão, para o
+     passo 8.
 7. **Só se `{{REPO}}` é o `jaguar-plus`** (outros repos: ignore este passo). Antes do
    `## Feito` — e antes de qualquer pedido de review —, rode o `/sql-check` oficial e confira o
    board. Vale com SQL ou sem (sem SQL deployável a skill responde NADA A CONFERIR; registre).
@@ -116,9 +115,35 @@ mensagens aqui, e você responde **por arquivo**.
       exceção. Fora do escopo do spec ou julgou falso positivo: evidência em `## Pergunta` e
       pare. **RESSALVA:** trate, ou leve a decisão em `## Pergunta`. Corrigiu: commit, push,
       self-review novo (subagent novo, passo 6) e rodada nova deste passo.
-   6. Preencha `## Feito` com os links dos PRs, o veredito e o link do relatório do self-review,
-      e o registro do sql-check: veredito oficial (head medida, data), Não verificado, se foi
-      publicado, e o card (link e estado, ou "sem card"). Pare.
+   6. Guarde para o `## Feito` o registro do sql-check: veredito oficial (head medida, data),
+      Não verificado, se foi publicado, e o card (link e estado, ou "sem card"). Siga para o passo 8.
+8. **Espelho do revisor: só validação local.** É a régua do `{{JP}}:pr-review`, rodada do nosso lado.
+   **Nada é postado no PR** (nem no Dev-flow, nem em card). Se o espelho gerar mudança, você faz a
+   mudança, e o que vai ao PR é o caminho normal: o self-review novo (passo 6), publicado como sempre.
+   1. Anote os comentários e reviews dos PRs
+      (`gh pr view <PR> --json comments,reviews -q '"\(.comments|length) \(.reviews|length)"'`), a branch
+      da worktree (`git -C {{WORKTREE}} branch --show-current`) e a do checkout principal
+      (`git -C {{RAIZ}}/{{REPO}} branch --show-current`).
+   2. Despache um **subagent novo** (Agent, `general-purpose`) só com este texto, sem resumo:
+      `Leia {{ESPELHO}} e siga. worktree={{WORKTREE}} PRs=<link HML> <link PROD> spec={{DEMANDA}}/spec.md contrato={{DEMANDA}}/contrato.md saida={{DEMANDA}}/espelho-{{REPO}}.md`
+   3. Os achados:
+      - **HIGH ou MEDIUM com evidência, dentro do escopo:** corrija, commite, veja a lição L1 antes do
+        push (como no passo 6), faça push, rode o self-review novo (passo 6) e, no `jaguar-plus`, o passo
+        7 de novo. Com `PRONTO PARA REVIEW` nesse self-review novo, vá direto ao 8.4, **sem** outro espelho.
+        A exceção é ter corrigido um HIGH: aí cabe uma 2ª e última passada;
+      - **fora do escopo, ou um achado que você julga errado:** escreva em `## Pergunta` e pare. O líder
+        decide;
+      - **conflito simulado numa base, ou PR aberto nos mesmos arquivos:** não é código a mudar. Liste no
+        `## Feito`, para a ordem de merge;
+      - **LOW:** liste no `## Feito`, com o motivo de não corrigir;
+      - **item de Não verificado:** só registre.
+   4. Confira que nada saiu: `rascunho.sh list --json` (do `pr-review` do plugin) devolve `[]` no clone;
+      os comentários e reviews estão iguais aos do item 1 (sem contar o seu self-review novo); as duas
+      branches do item 1 são as mesmas. Se alguma falhar, `## Pergunta` e pare.
+   5. Preencha `## Feito` com os links dos PRs, o veredito e o link do relatório do self-review, o
+      registro do sql-check (no `jaguar-plus`) e a linha
+      `Espelho: <approved|review> · <n> HIGH · <n> MEDIUM · <n> LOW · tratados <x> · ignorados <y> · conferências ok · <saida>`.
+      Pare.
 
 Se o líder avisar de uma nova versão do contrato, releia, ajuste e registre em `## Status`.
 Ao terminar de responder uma `## Pergunta`, limpe a seção.

@@ -68,6 +68,19 @@ grep -q "worktree add $ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$ESTADO/pivot/.promp
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
 grep -q "Leia $ESTADO/pivot/.prompt-mockup.md e siga. repo=" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder despacha o mockup em subagent" || nok "mockup no prompt do líder"
+E="$ESTADO/pivot/.prompt-espelho.md"
+[ -s "$E" ] && ! grep -q "{{" "$E" && grep -q '`jp:pr-review`' "$E" \
+  && ok "espelho renderizado na demanda" || nok "espelho renderizado na demanda"
+grep -q "Nada do que você faz" "$E" && grep -q "é postado no PR" "$E" && grep -q "self-review novo" "$E" \
+  && ok "espelho: só validação local, rastro é o self-review" || nok "princípio do espelho"
+grep -q "Pare antes do passo 5" "$E" && grep -q "Não invoque as \`extensions\`" "$E" && grep -q "rascunho.sh" "$E" \
+  && ok "espelho: sem passo 5, sem extensões, sem rascunho" || nok "guardas do espelho"
+grep -q 'mktemp -d' "$E" && grep -q "também\*\* com o de PROD" "$E" && grep -q 'Não confie em "not touched"' "$E" \
+  && tr '\n' ' ' < "$E" | grep -qE 'cópia +descartável' && ok "espelho: os 4 ajustes do ensaio" || nok "ajustes do ensaio no espelho"
+grep -q "Leia $E e siga. worktree=$ORQ_RAIZ/worktrees/<repo>-wt-pivot PRs=<link HML> <link PROD> spec=$ESTADO/pivot/spec.md saida=$ESTADO/pivot/espelho-<repo>.md" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "líder despacha o espelho em subagent" || nok "espelho no prompt do líder"
+grep -q "Nada é postado no PR" "$ESTADO/pivot/.prompt-lider.md" && grep -q "rascunho.sh list --json" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "líder: princípio e conferência do espelho" || nok "conferência do espelho no líder"
 grep -q "$HOME_ORQ/prompts/mapa-skills/<repo>.md" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder de um repo só aponta o mapa de skills" || nok "mapa no prompt do líder"
 [ -s "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" ] && grep -q "page-checklist" "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" \
@@ -107,6 +120,14 @@ P="$ESTADO/pivot/.prompt-dev-jaguar-plus-frontend.md"
 grep -q "{{" "$P" && nok "prompt do dev sem placeholders" || ok "prompt do dev sem placeholders"
 grep -q "Leia $ESTADO/pivot/.prompt-self-review.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha self-review em subagent" || nok "self-review no prompt do dev"
+grep -q "Leia $ESTADO/pivot/.prompt-espelho.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot PRs=" "$P" \
+  && grep -q "saida=$ESTADO/pivot/espelho-jaguar-plus-frontend.md" "$P" \
+  && ok "dev despacha o espelho em subagent" || nok "espelho no prompt do dev"
+tr '\n' ' ' < "$P" | grep -qE 'jaguar-plus`; senão, para o +passo 8' \
+  && grep -q "sem\*\* outro espelho" "$P" && grep -q "branch --show-current" "$P" \
+  && ok "dev: PRONTO vai ao espelho, sem laço de passadas" || nok "passo 8 do dev"
+grep -q "linha do espelho" "$HOME_ORQ/skills/orquestrador/SKILL.md" \
+  && ok "orquestrador exige a linha do espelho no pr-aberto" || nok "linha do espelho na SKILL"
 grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha a passada de UI em subagent" || nok "passada de UI no prompt do dev"
 grep -q "Mapa do jaguar-plus-frontend" "$P" && grep -q "jaguar-plus-screen-builder" "$P" \
