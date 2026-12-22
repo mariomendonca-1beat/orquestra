@@ -24,7 +24,8 @@ feito, arquivos e PRs): `scripts/orq painel [--local] [--abrir]` gera `demandas/
 `demandas/<slug>/resumo.html`; `nova`, `estado`, `fechar` e `segurar` o regravam sozinhos com dados locais, e
 `orq prs` com os PRs já lidos. `scripts/orq segurar <slug> [motivo]` (ou `-` para soltar) põe a demanda em "Seguradas".
 Para deixar uma aba aberta: o `orq esperar` global regrava o painel com leitura completa, em segundo plano, a cada
-evento do GitHub ou fase nova (nunca duas leituras ao mesmo tempo: lock em `demandas/.painel.lock`), e a página
+evento do GitHub ou fase nova e, sem evento, a cada `ORQ_PAINEL_MIN` minutos (padrão 15; `0` desliga; a hora da última
+leitura completa fica em `demandas/.painel-completo.em`) (nunca duas leituras ao mesmo tempo: lock em `demandas/.painel.lock`), e a página
 recarrega sozinha a cada ~2,5 min, na mesma rolagem, mostrando "atualizado às HH:MM" (a hora da medição).
 `scripts/orq painel --servir [--porta N]` (padrão 8765) serve o painel em `http://127.0.0.1:N/`, só nesta máquina
 (Python da biblioteca padrão, sem dependência nova), com o botão "Atualizar agora" (leitura completa na hora);
