@@ -128,6 +128,18 @@ tr '\n' ' ' < "$P" | grep -qE 'jaguar-plus`; senão, para o +passo 8' \
   && ok "dev: PRONTO vai ao espelho, sem laço de passadas" || nok "passo 8 do dev"
 grep -q "linha do espelho" "$HOME_ORQ/skills/orquestrador/SKILL.md" \
   && ok "orquestrador exige a linha do espelho no pr-aberto" || nok "linha do espelho na SKILL"
+CS="$(sed -n '/^## Aprovação do CS antes de PRD/,/^## Outros/p' "$HOME_ORQ/skills/orquestrador/SKILL.md" | tr '\n' ' ' | tr -s ' ')"
+echo "$CS" | grep -q '"Validado em STG" não é "liberado para PRD"' && echo "$CS" | grep -q "Nunca presuma a exceção" \
+  && echo "$CS" | grep -q 'nota <slug> "dd/mm: PRD liberado sem CS pelo usuário"' \
+  && ok "orquestrador: PRD só com o CS ou a liberação do usuário" || nok "regra do CS na SKILL"
+echo "$CS" | grep -q 'Aprovação do CS: <itens>' && echo "$CS" | grep -q "não merjar em PRD até o CS aprovar" \
+  && echo "$CS" | grep -q "dep-met <linha> --env production" && echo "$CS" | grep -q "a aprovação \*\*não vale mais\*\*" \
+  && ok "orquestrador: dependência do CS, baixa e rodada nova" || nok "dependência do CS na SKILL"
+LD="$(tr '\n' ' ' < "$ESTADO/pivot/.prompt-lider.md" | tr -s ' ')"
+echo "$LD" | grep -q '"pronto para PRD" sem a aprovação do CS ou a liberação explícita do humano' \
+  && echo "$LD" | grep -q 'dependência de produção sem PR `Aprovação do CS: <itens>`' \
+  && echo "$LD" | grep -q "a aprovação \*\*não vale mais\*\*" \
+  && ok "líder: nada de pronto para PRD sem o CS" || nok "regra do CS no prompt do líder"
 grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha a passada de UI em subagent" || nok "passada de UI no prompt do dev"
 grep -q "Mapa do jaguar-plus-frontend" "$P" && grep -q "jaguar-plus-screen-builder" "$P" \
@@ -548,7 +560,7 @@ tem_l "Espera de outra demanda: ninguém age nesta linha" q-segue "| não — es
 nao_l "Espera de outra demanda: sem ⚠" q-segue "⚠"
 tem_l "só HML por desenho não segura o PRD de outro repo" q-revert "**Guilherme:** merjar beta #371 (PRD)"
 nao_l "só HML por desenho: sem 'só depois do'" q-revert "só depois do"
-tem_l "só HML por desenho não puxa o Estado" q-revert "| ✅ Validado pelo CS |"
+tem_l "só HML por desenho não puxa o Estado" q-revert "| ✅ Validado em STG |"
 tem "padrão: sem recados" "**Resumão**"
 nao "padrão: recados só com --recados" "**Recados prontos**"
 nao "padrão: decisões só com --recados" "**Decisões pendentes suas**"
@@ -663,6 +675,7 @@ out="$(ostg q-teste prompt --cliente "Renuar & Cia")"
 tem "prompt traz os critérios" "1. datas em DD/MM"; tem "e o último critério" "2. Store Name preenchido"
 nao "prompt não leva a abordagem" "abordagem-secreta"; nao "nem o objetivo" "objetivo-x"
 tem "prompt traz os PRs" "- $P/250"; tem "prompt traz o cliente" "Cliente para o teste: Renuar & Cia"
+tem "relatório termina com a aprovação do CS" "Aprovação do CS: pendente | feita (quem/quando) | dispensada pelo usuário (quando)"
 tem "prompt traz a URL de STG" "https://app-staging.1beat.com.br"; nao "sem marcador sobrando" "{{"
 out="$(ostg q-teste prompt)"; tem "sem cliente: não trocar" "não troque"
 printf '# Spec\n\n## 4. Objetivo\nobjetivo-x\n\n## 5. Critérios de aceite (STG, cliente 150)\n\n1. numerado-um\n\n## 6. Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
