@@ -289,6 +289,40 @@ cmd_estado() {
   esac
 }
 
+# morre se a pasta que já existe não é uma worktree deste repo, na branch pedida e limpa
+worktree_pronta() { # repo worktree branch
+  local comum atual
+  comum="$(git -C "$2" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || comum=""
+  [ -n "$comum" ] && [ "$(git -C "$2" rev-parse --show-toplevel)" = "$(cd "$2" && pwd -P)" ] \
+    && [ "$comum" = "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)" ] \
+    || die "'$2' já existe e não é uma worktree de $1; decida se remove"
+  atual="$(git -C "$2" branch --show-current)"
+  [ "$atual" = "$3" ] || die "worktree '$2' já existe na branch '${atual:-destacada}', não em '$3'; decida se reaproveita ou remove"
+  [ -z "$(git -C "$2" status --porcelain)" ] || die "worktree '$2' já existe e tem mudanças não commitadas; decida se reaproveita ou remove"
+}
+
+# as skills da 2ª coluna das tabelas de cada mapa têm de existir em origin/HEAD do clone (sem rede)
+cmd_mapas() { # [repo]
+  local pasta="${ORQ_MAPAS:-$ORQ_HOME/prompts/mapa-skills}" mapa repo citadas existem faltam falhou=0
+  [ $# -le 1 ] || die "uso: orq mapas [repo]"
+  if [ -n "${1:-}" ] && [ ! -f "$pasta/$1.md" ]; then echo "$1: sem mapa de skills"; return 0; fi
+  for mapa in "$pasta/"${1:-*}.md; do
+    repo="$(basename "$mapa" .md)"
+    if ! existem="$(git -C "$RAIZ/$repo" ls-tree -d --name-only refs/remotes/origin/HEAD .claude/skills/ 2>/dev/null)"; then
+      echo "$repo: não conferido (sem clone em $RAIZ/$repo, ou sem origin/HEAD: git remote set-head origin -a)"; falhou=1; continue
+    fi
+    citadas="$(awk -F'|' '/^\|/ {print $3}' "$mapa" | { grep -oE '`[A-Za-z0-9_][A-Za-z0-9_-]*`' || true; } | tr -d '`' | sort -u)"
+    if [ -z "$citadas" ]; then echo "$repo: o mapa não cita skill nenhuma na 2ª coluna das tabelas"; falhou=1; continue; fi
+    faltam="$(comm -23 <(echo "$citadas") <(echo "$existem" | sed 's|.*/||' | sort -u))"
+    if [ -n "$faltam" ]; then
+      echo "$repo: o mapa cita skill que não existe em origin/HEAD: $(echo "$faltam" | paste -sd' ' -)"; falhou=1
+    else
+      echo "$repo: mapa em dia ($(echo "$citadas" | wc -l | tr -d ' ') skills em origin/HEAD @ $(git -C "$RAIZ/$repo" rev-parse --short refs/remotes/origin/HEAD))"
+    fi
+  done
+  return "$falhou"
+}
+
 cmd_dev() {
   [ $# -eq 3 ] || die "uso: orq dev <slug> <repo> <branch>"
   local slug="$1" repo="$2" branch="$3" d ap nome wt ancora r pane ws dir
@@ -299,14 +333,18 @@ cmd_dev() {
   d="$(dir_demanda "$slug")"
   [ -d "$RAIZ/$repo/.git" ] || [ -f "$RAIZ/$repo/.git" ] || die "repo '$RAIZ/$repo' não é um checkout git"
   git -C "$RAIZ/$repo" rev-parse --verify -q "refs/heads/$branch" >/dev/null \
-    || die "branch '$branch' não existe em $repo; rode $PLUGIN_PREFIXO:branch-open antes"
+    || die "branch '$branch' não existe em $repo; corte-a na worktree da demanda ($PLUGIN_PREFIXO:branch-open) antes"
   ap="$(apelido "$repo")"
   nome="dev-$slug-$ap"
   [ -z "$(agente_campo "$slug" "$nome" 1)" ] || die "'$nome' já existe nesta demanda (morto? use orq reviver $slug $repo)"
   wt="$WORKTREES/$repo-wt-$slug"
-  [ ! -e "$wt" ] || die "worktree '$wt' já existe; decida se reaproveita ou remove"
-  mkdir -p "$WORKTREES"
-  git -C "$RAIZ/$repo" worktree add -q "$wt" "$branch"
+  if [ -e "$wt" ]; then
+    # o líder corta a branch na própria worktree da demanda (lição L13)
+    worktree_pronta "$RAIZ/$repo" "$wt" "$branch"
+  else
+    mkdir -p "$WORKTREES"
+    git -C "$RAIZ/$repo" worktree add -q "$wt" "$branch"
+  fi
 
   # primeiro dev à direita do líder; os seguintes empilhados abaixo do último dev
   ancora="$(awk '$4=="dev" {p=$2} END {print p}' "$d/agentes")"
@@ -762,7 +800,10 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
   orq nova <slug> <arquivo-brief>     cria demanda, workspace e líder
   orq estado <slug> <fase> [nota]     muda a fase (fases: $FASES)
                                       em pr-aberto, "pr-aberto <links>" de novo regrava os links
-  orq dev <slug> <repo> <branch>      cria worktree + dev (só em implementando)
+  orq dev <slug> <repo> <branch>      sobe o dev na worktree da demanda; cria se não existe (só em
+                                      implementando)
+  orq mapas [repo]                    confere se as skills citadas nos mapas existem em origin/HEAD
+                                      do clone local (só lê, sem rede; dispensa o herdr)
   orq falar <agente> "<msg>"          manda mensagem/comando a um agente
   orq ler <agente> [linhas]           lê a tela recente do agente
   orq teclas <agente> <tecla>...      envia teclas (só com decisão do usuário)
@@ -802,8 +843,8 @@ EOF
 
 main() {
   local sub="${1:-ajuda}"; shift || true
-  # `prs`, `painel`, `nota`, `card`, `segurar`, `stg` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
-  case "$sub" in prs|painel|nota|card|segurar|stg|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
+  # `prs`, `painel`, `nota`, `card`, `segurar`, `stg`, `mapas` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
+  case "$sub" in prs|painel|nota|card|segurar|stg|mapas|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
   command -v jq >/dev/null || die "precisa do jq"
   plugin_ler
   RAIZ="$(achar_raiz)"
@@ -817,7 +858,7 @@ main() {
     fila)
       if [ "${1:-}" = --atualizar ]; then shift; ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-fila" --atualizar "$@" >/dev/null || true; fi
       ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-fila" --idade "$@" ;;
-    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|segurar|stg) "cmd_$sub" "$@" ;;
+    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|segurar|stg|mapas) "cmd_$sub" "$@" ;;
     plugin-diario) cmd_plugin_diario "$@" ;;
     ajuda|-h|--help) ajuda ;;
     *) die "comando desconhecido '$sub' (orq ajuda)" ;;

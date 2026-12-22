@@ -107,7 +107,7 @@ explicando o motivo e o próximo passo.
 |---|---|---|
 | `orq nova <slug> <arquivo-brief>` | orquestrador | cria `demandas/<slug>/`, workspace herdr `<slug>`, sobe o líder `lider-<slug>` com `lider.md` preenchido; fase `nova` |
 | `orq estado <slug> <fase> [nota]` | líder, orquestrador | muda a fase validando a transição (seção 4); `pr-aberto` → `pr-aberto` regrava os links em `prs` |
-| `orq dev <slug> <repo> <branch>` | líder | **exige fase `implementando`**; cria `worktrees/<repo>-wt-<slug>` via `git worktree add` na branch existente, faz split de pane no workspace da demanda, sobe `dev-<slug>-<repo>` com `dev.md` preenchido |
+| `orq dev <slug> <repo> <branch>` | líder | **exige fase `implementando`**; usa `worktrees/<repo>-wt-<slug>` se já é worktree do repo, na branch e limpa, ou a cria via `git worktree add`; faz split de pane no workspace da demanda, sobe `dev-<slug>-<repo>` com `dev.md` preenchido |
 | `orq falar <agente> "<msg>"` | orquestrador, líder | `herdr agent prompt`; em timeout, não reenvia — imprime as últimas linhas da pane |
 | `orq ler <agente> [linhas]` | orquestrador, líder | `herdr agent read --source recent-unwrapped` |
 | `orq teclas <agente> <tecla>…` | orquestrador | `herdr agent send-keys` (resposta a diálogo de permissão, sempre após decisão do usuário) |
@@ -214,8 +214,8 @@ impossíveis sem passar por `aprovado`.
 - **Um repo:** líder executa ele mesmo: `branch-open` → implementação → verificação →
   `pr-open` → `pr-self-review` num subagent novo.
 - **Multi-repo:**
-  1. Líder roda `jaguar-plus:branch-open` em cada repo (corta a branch sem trocar de
-     branch, seguro no checkout principal).
+  1. Líder cria, para cada repo, a worktree destacada da demanda e roda `branch-open` dentro
+     dela, nunca no checkout principal (lição L13).
   2. `orq dev <slug> <repo> <branch>` para cada repo.
   3. Cada dev, na sua worktree: implementa conforme `contrato.md`, verifica (build,
      lint, testes do projeto), commita, `jaguar-plus:pr-open` (incluindo o par
@@ -286,7 +286,7 @@ escopo aprovado: atualiza e avisa **cada dev afetado** via `orq falar`. Se não 
 | Agente morto / pane fechada | `orq status` mostra `morto`; orquestrador propõe `orq reviver` ao usuário |
 | Agente idle sem atualizar arquivo | coordenador faz `orq ler` e pergunta via `orq falar`; nunca assume conclusão |
 | `orq falar` com timeout | não reenvia; imprime a pane para decisão |
-| Branch/worktree já existe | `orq dev` recusa e explica; líder/usuário decide |
+| Worktree já existe, mas é de outro repo, está noutra branch ou suja | `orq dev` recusa e explica; líder/usuário decide |
 | Transição de fase inválida | `orq estado` recusa, mostrando transições válidas |
 | Orquestrador fechado | `/orquestrador` novamente: `orq status` + retomada |
 | Não está no herdr | `/orquestrador` e `orq` abortam com mensagem clara |

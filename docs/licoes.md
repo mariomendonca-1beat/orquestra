@@ -63,7 +63,7 @@ Como funciona:
 - **O que houve:** o script do `/jp:branch-open` trocou a branch do checkout principal do jaguar-plus-frontend (estava em `feat/catalog-management-coluna-tag`) ao cortar a branch da demanda. Sem mudanças pendentes, o líder devolveu o checkout à branch original e criou a worktree.
 - **Causa:** o branch-open corta a branch no repositório atual; rodado a partir do checkout principal, ele mexe no que o usuário tem aberto.
 - **Regra proposta:** o líder/dev roda o branch-open (ou `git worktree add -b`) a partir da worktree da demanda, nunca no checkout principal; antes, conferir `git branch --show-current` do checkout principal e confirmar que nada mudou depois.
-- **Status:** aprovada (aplicada em `prompts/lider.md` (demanda de um repo só) e `prompts/dev.md` (passo 3): conferir a branch do checkout principal e da worktree depois de cada script do plugin; demanda fluxo-agentes, 17/12/2026)
+- **Status:** aprovada (aplicada em `prompts/lider.md` (demanda de um repo só) e `prompts/dev.md` (passo 3): conferir a branch do checkout principal e da worktree depois de cada script do plugin; demanda fluxo-agentes, 17/12/2026); conferir depois não bastou com dois líderes no mesmo repo: o corte passou a ser o da L13
 
 - **Recorrência (07/12):** de novo no loc-export-awlab (self-review) e no forecast-filtros (pr-open): o script do plugin deixou a worktree da demanda em `master`; a branch e os PRs no remoto ficaram certos.
 
@@ -98,3 +98,15 @@ Como funciona:
 - **Causa:** nenhum gate nosso olhava acessibilidade, estado de controle e locale fixo na tela antes do review. As regras da Vercel, sem perfil, brigam com o canônico (`useFormat()`, `title-case-audit`, E-216).
 - **Regra:** a passada de UI, com as regras reescritas sobre o canônico em `prompts/review-ui.md`, roda **uma vez**, num subagent novo, depois do commit e antes do PR, em repo de frontend. Ela só reporta. O dev corrige só o que é `[marcação]` (marcação, acessibilidade ou capitalização sem mudar comportamento, layout, fluxo ou dado). O que é `[pergunta]` vai ao líder. Não mudar funcionalidade que funciona.
 - **Status:** aprovada (aplicada em `prompts/review-ui.md`, `prompts/dev.md`, `prompts/lider.md`, `scripts/orq` (`renderizar`, `{{REVIEWUI}}`) e `tests/run.sh`; demanda skill-webdesign, 15/12/2026)
+
+## L12 — merge da LINHA no PR de PRD reabre a rodada de STG mesmo sem mudança da demanda (22/12/2026)
+- **O que houve:** um PR de PRD já validado ficou em conflito com a LINHA depois do merge de outra demanda. A atualização da branch resolveu só imports, e os arquivos da demanda ficaram idênticos aos que já estavam em STG. Mesmo assim, o fluxo pediu para reabrir a rodada de HML (de `6b` para `6a`).
+- **Causa:** o fluxo mede "a branch entrega algo que a Staging não tem" pelos commits da branch inteira, sem separar o que é da demanda do que veio da LINHA. Num repo sem merge-back, a Staging não tem os commits que entraram direto na LINHA. Ninguém previu que resolver o conflito custaria uma rodada e uma validação novas.
+- **Regra (proposta, sem OK):** antes de atualizar a branch de um PR de PRD já validado, medir `git rev-list --count origin/<HML>..origin/<LINHA>`. Maior que zero num repo sem merge-back: avisar que a atualização reabre a rodada de STG (`6a`) e exige validação nova, e levar a escolha ao usuário antes do push.
+- **Status:** registrada, aguardando OK.
+
+## L13 — branch-open no checkout principal: dois líderes disputam o mesmo checkout (22/12/2026)
+- **O que houve:** dois líderes rodaram o script do `/jp:branch-open` no checkout principal do mesmo repo, no mesmo minuto. O checkout alternou entre as branches dos dois, e o `orq dev` falhou porque a branch já estava em uso. Em outro repo, o corte abortou porque arquivos não rastreados do usuário existiam na LINHA. Os líderes consertaram à mão.
+- **Causa:** o script do plugin faz `git checkout -b` na pasta em que roda. Conferir a branch depois (L7) não evita a disputa, e voltar o checkout desfaz o trabalho do outro líder.
+- **Regra:** a branch da demanda é sempre cortada dentro da worktree da demanda: `git worktree add --detach <worktree> origin/HEAD` e o `branch-open` rodado nela, com todas as checagens dele. Nunca no checkout principal, nem com `--dry-run`. Repo sem topologia do fluxo: conferir o nome livre e `git switch --no-track -c <branch>` na worktree. A branch do checkout principal é conferida antes e depois.
+- **Status:** aprovada (aplicada em `prompts/lider.md` (Fase 2), `scripts/orq` (`orq dev` aceita a worktree pronta) e `tests/run.sh`, 22/12/2026)
