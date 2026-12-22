@@ -86,13 +86,15 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
    (lição L13: o script do `branch-open` troca a branch da pasta em que roda, e outro líder pode estar no mesmo repo):
    1. anote a branch do checkout principal: `git -C {{RAIZ}}/<repo> branch --show-current`;
    2. crie a worktree destacada na LINHA (`origin/HEAD`):
-      `mkdir -p {{WORKTREES}} && git -C {{RAIZ}}/<repo> fetch -q origin && git -C {{RAIZ}}/<repo> worktree add --detach {{WORKTREES}}/<repo>-wt-{{SLUG}} origin/HEAD`;
+      `mkdir -p {{WORKTREES}} && { git -C {{RAIZ}}/<repo> fetch -q origin || { sleep 2; git -C {{RAIZ}}/<repo> fetch -q origin; }; } && git -C {{RAIZ}}/<repo> worktree add --detach {{WORKTREES}}/<repo>-wt-{{SLUG}} origin/HEAD`;
    3. rode a skill `{{JP}}:branch-open` com cwd **nessa worktree** (`cd` no mesmo comando do script): ela faz as
       checagens e deixa a worktree na branch nova. Nada de rodá-la no checkout principal, nem com `--dry-run`.
       Repo sem `.claude/flow/topology.json` (o script recusa): confira que o nome está livre (branch local, branch
       remota e `gh pr list --head <branch> --state all`) e rode `git switch --no-track -c <branch>` na worktree;
    4. confira: a worktree está na branch nova, e o checkout principal na mesma branch do item 1.
-   O script recusou? Remova a worktree destacada (`git worktree remove`), resolva o motivo e recomece do item 2.
+   Erro `cannot lock ref` (no `fetch` ou no script) é outro líder buscando no mesmo repo ao mesmo tempo: repita o
+   comando que falhou, na mesma worktree se ela já existe. O script recusou por outro motivo? Remova a worktree
+   destacada (`git worktree remove`), resolva o motivo e crie a worktree de novo.
 3. Rode `orq mapas <repo>`: diz se o mapa de skills do repo cita skill que não existe mais. Mapa velho não trava a
    demanda: escreva no terminal o que faltou e siga com as skills que existem.
 
