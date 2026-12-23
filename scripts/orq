@@ -189,8 +189,9 @@ subir_agente() { # nome pane arquivo-prompt [confiar]
     ok=1; saida="$(iniciar_agente "$1" "$2")" || ok=""
   fi
   if [ -z "$ok" ]; then
-    # worktree recém-criada pelo próprio orq é uma raiz git nova: o Claude pergunta se
-    # confia na pasta. Só nesse caso o orq responde "sim" sozinho.
+    # worktree nova da demanda (criada pelo orq dev, ou pelo líder e conferida em worktree_pronta)
+    # é uma raiz git nova: o Claude pergunta se confia na pasta. Só nesse caso o orq responde
+    # "sim" sozinho.
     if [ "${4:-}" = confiar ] && h agent read "$1" --source detection 2>/dev/null | grep -q "trust this folder"; then
       h agent send-keys "$1" down enter >/dev/null
       h agent wait "$1" --until idle --timeout 60000 >/dev/null \

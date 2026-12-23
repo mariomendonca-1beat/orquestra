@@ -290,7 +290,7 @@ escopo aprovado: atualiza e avisa **cada dev afetado** via `orq falar`. Se não 
 | Transição de fase inválida | `orq estado` recusa, mostrando transições válidas |
 | Orquestrador fechado | `/orquestrador` novamente: `orq status` + retomada |
 | Não está no herdr | `/orquestrador` e `orq` abortam com mensagem clara |
-| Diálogo "trust this folder" ao subir dev | Toda worktree nova é raiz git nova e dispara o diálogo. Só no `orq dev` (worktree que o próprio `orq` acabou de criar) o `orq` responde "sim" sozinho; em qualquer outro caso é `blocked` e vai ao usuário |
+| Diálogo "trust this folder" ao subir dev | Toda worktree nova é raiz git nova e dispara o diálogo. Só no `orq dev` (worktree da demanda: criada pelo próprio `orq`, ou pelo líder e conferida: do repo, na branch pedida e limpa) o `orq` responde "sim" sozinho; em qualquer outro caso é `blocked` e vai ao usuário |
 | `orq` reescrito com agentes rodando | O script é só definições + `main "$@"; exit` na última linha, então execuções em andamento não leem o arquivo novo pela metade |
 
 ## 7. Testes
