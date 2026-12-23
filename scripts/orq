@@ -211,6 +211,53 @@ subir_agente() { # nome pane arquivo-prompt [confiar]
   h agent prompt "$1" "$leia" >/dev/null
 }
 
+# --- identidade git ----------------------------------------------------------
+
+# Guarda da lição L16: uma linha por chave user/author/committer (name|email) gravada na config de um
+# repo da raiz, ou só de uma worktree, com valor diferente do global. Só lê: quem remove é o humano.
+# A worktree ligada usa a config do repo principal, então só é aberta se tiver config.worktree.
+# Sem valor global não há com o que comparar: calado. ORQ_IDENTIDADE=0 desliga.
+identidade_linhas() {
+  [ "${ORQ_IDENTIDADE:-1}" != 0 ] || return 0
+  local d gd ligada
+  for d in "$RAIZ"/*/ "$RAIZ"/worktrees/*/ "$RAIZ"/.orquestra/; do
+    d="${d%/}"; ligada=0
+    if [ -f "$d/.git" ]; then
+      gd="$(sed -n 's/^gitdir: //p' "$d/.git")"
+      case "$gd" in /*) ;; *) gd="$d/$gd" ;; esac
+      [ -f "$gd/config.worktree" ] || continue
+      ligada=1
+    elif [ ! -d "$d/.git" ]; then continue; fi
+    { git -C "$d" config --show-scope --show-origin --get-regexp '^(user|author|committer)\.(name|email)$' 2>/dev/null || true; } \
+      | DIR="$d" NOME="${d#"$RAIZ"/}" LIGADA="$ligada" awk -F '\t' '
+        { i = index($3, " "); k = i ? substr($3, 1, i - 1) : $3; v = i ? substr($3, i + 1) : "" }
+        $1 == "global" || $1 == "system" { certo[k] = v }
+        $1 == "worktree" || ($1 == "local" && ENVIRON["LIGADA"] == 0) {
+          n++; chave[n] = k; valor[n] = v; arq = substr($2, 6)
+          origem[n] = (arq ~ /^\//) ? arq : ENVIRON["DIR"] "/" arq }
+        END { for (i = 1; i <= n; i++) {
+          k = chave[i]; e = certo[k]
+          if (e == "") { u = k; sub(/^[a-z]+/, "user", u); e = certo[u] }
+          if (e != "" && valor[i] != e)
+            printf "%s: %s = %s (esperado: %s) — remover: git config --file \047%s\047 --unset-all %s\n", ENVIRON["NOME"], k, valor[i], e, origem[i], k } }'
+  done
+}
+
+identidade_avisar() {
+  local l; l="$(identidade_linhas)"
+  [ -z "$l" ] || echo "$l" | sed 's/^/⚠ identidade git gravada no repo: /'
+}
+
+# para o esperar global: só as linhas que ainda não foram avisadas (demandas/.identidade-avisada)
+identidade_eventos() {
+  local f="$ESTADO/.identidade-avisada" l
+  l="$(identidade_linhas)"
+  if [ -n "$l" ]; then
+    if [ -f "$f" ]; then echo "$l" | grep -vxFf "$f" || true; else echo "$l"; fi | sed 's/^/identidade  /'
+    echo "$l" > "$f"
+  else rm -f "$f"; fi
+}
+
 # --- comandos ---------------------------------------------------------------
 
 cmd_nova() {
@@ -305,6 +352,7 @@ cmd_dev() {
   [ -z "$(agente_campo "$slug" "$nome" 1)" ] || die "'$nome' já existe nesta demanda (morto? use orq reviver $slug $repo)"
   wt="$WORKTREES/$repo-wt-$slug"
   [ ! -e "$wt" ] || die "worktree '$wt' já existe; decida se reaproveita ou remove"
+  identidade_avisar >&2
   mkdir -p "$WORKTREES"
   git -C "$RAIZ/$repo" worktree add -q "$wt" "$branch"
 
@@ -373,6 +421,7 @@ snapshot() { # [slug]
 
 cmd_status() {
   local slug="${1:-}" linha
+  identidade_avisar
   [ -n "$slug" ] || plugin_linha_status
   [ -d "$ESTADO" ] && [ -n "$(ls -A "$ESTADO" 2>/dev/null | grep -v '^\.')" ] || { echo "nenhuma demanda"; return; }
   snapshot "$slug" | while read -r tipo s a b c; do
@@ -452,6 +501,7 @@ cmd_esperar() {
     if [ "$escopo" = global ]; then
       gh_linhas="$(github_poll)"; [ -z "$gh_linhas" ] || mudou="$gh_linhas"$'\n'
       gh_linhas="$(plugin_eventos)"; [ -z "$gh_linhas" ] || mudou="$mudou$gh_linhas"$'\n'
+      gh_linhas="$(identidade_eventos)"; [ -z "$gh_linhas" ] || mudou="$mudou$gh_linhas"$'\n'
     fi
     while IFS= read -r linha; do
       [ -n "$linha" ] || continue
@@ -766,7 +816,9 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
   orq falar <agente> "<msg>"          manda mensagem/comando a um agente
   orq ler <agente> [linhas]           lê a tela recente do agente
   orq teclas <agente> <tecla>...      envia teclas (só com decisão do usuário)
-  orq status [slug]                   fases e estado vivo dos agentes
+  orq status [slug]                   fases e estado vivo dos agentes. Aqui, no dev e no esperar global:
+                                      aviso de user.* gravado num repo, diferente do global, com o
+                                      comando para remover (o orq não remove; ORQ_IDENTIDADE=0 desliga)
   orq prs [slug] [--todas] [--json]   PRs das demandas no GitHub: merge, conflito, eventos,
                                       alertas e próximo passo (só lê; dispensa o herdr)
   orq painel [--local] [--abrir]      gera demandas/painel.html (o quadro agrupado por quem tem

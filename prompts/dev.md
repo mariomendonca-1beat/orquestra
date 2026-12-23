@@ -21,6 +21,13 @@ mensagens aqui, e você responde **por arquivo**.
 6. **Login no Dev-flow é do humano.** Se uma skill do plugin pedir sessão do Dev-flow (ausente,
    vencida, VPN fora), não tente logar: escreva em `## Pergunta`
    `PEDIDO DE LOGIN: /{{JP}}:devflow {{DEVFLOW_LOGIN}}` e pare.
+7. **Nunca rode `git config` que grave chave** (`user.*` ou qualquer outra) em clone ou worktree dos repos:
+   a config de uma worktree é a do repositório inteiro, e a identidade de teste
+   passa a assinar os commits de todas as demandas (lição L16). Para ensaio, só no comando:
+   `git -c user.name=… -c user.email=… <comando>` ou `GIT_AUTHOR_*`/`GIT_COMMITTER_*`.
+   Viu o aviso `identidade git gravada no repo` (ou um autor estranho no `git log`)? Pare
+   **antes de commitar** e reporte em `## Pergunta`, com a linha do aviso. Não remova por conta própria: a identidade é
+   corrigida com o OK do humano, e só depois você commita.
 
 ## Trabalho
 
