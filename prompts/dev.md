@@ -54,7 +54,7 @@ mensagens aqui, e você responde **por arquivo**.
    `systematic-debugging` antes de tentar correção. Mantenha `## Status` atualizado nos marcos.
 3. Verifique como o repo manda (build, lint, testes do que você tocou), com a skill
    `verification-before-completion`: não declare pronto sem a saída dos comandos passando, na mão.
-   Rodou script do plugin (`branch-open`, `pr-open`, self-review)? Confira `git -C {{WORKTREE}} branch
+   Rodou script do plugin (`pr-open`, self-review)? Confira `git -C {{WORKTREE}} branch
    --show-current` = `{{BRANCH}}` depois (lição L7: o script já deixou a worktree em `master`).
 4. Commite na branch `{{BRANCH}}` seguindo a convenção do repo.
    **Passada de UI** (repo de frontend: `jaguar-beta`, `jaguar-plus-frontend`, `jaguar-plus-ui`;

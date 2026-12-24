@@ -82,21 +82,33 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 ## Fase 2 — implementar (após receber `aprovado`)
 
 1. `orq estado {{SLUG}} implementando`
-2. Para **cada** repo do spec, rode a skill `{{JP}}:branch-open` com cwd naquele repo
-   (ela corta a branch sem trocar de branch). Anote o nome da branch.
+2. Para **cada** repo do spec, corte a branch **dentro da worktree da demanda, nunca no checkout principal**
+   (lição L13: o script do `branch-open` troca a branch da pasta em que roda, e outro líder pode estar no mesmo repo):
+   1. anote a branch do checkout principal: `git -C {{RAIZ}}/<repo> branch --show-current`;
+   2. crie a worktree destacada na LINHA (`origin/HEAD`):
+      `mkdir -p {{WORKTREES}} && { git -C {{RAIZ}}/<repo> fetch -q origin || { sleep 2; git -C {{RAIZ}}/<repo> fetch -q origin; }; } && git -C {{RAIZ}}/<repo> worktree add --detach {{WORKTREES}}/<repo>-wt-{{SLUG}} origin/HEAD`;
+   3. rode a skill `{{JP}}:branch-open` com cwd **nessa worktree** (`cd` no mesmo comando do script): ela faz as
+      checagens e deixa a worktree na branch nova. Nada de rodá-la no checkout principal, nem com `--dry-run`.
+      Repo sem `.claude/flow/topology.json` (o script recusa): confira que o nome está livre (branch local, branch
+      remota e `gh pr list --head <branch> --state all`) e rode `git switch --no-track -c <branch>` na worktree;
+   4. confira: a worktree está na branch nova, e o checkout principal na mesma branch do item 1.
+   Erro `cannot lock ref` (no `fetch` ou no script) é outro líder buscando no mesmo repo ao mesmo tempo: repita o
+   comando que falhou, na mesma worktree se ela já existe. O script recusou por outro motivo? Remova a worktree
+   destacada (`git worktree remove`), resolva o motivo e crie a worktree de novo.
+3. Rode `orq mapas <repo>`: diz se o mapa de skills do repo cita skill que não existe mais. Mapa velho não trava a
+   demanda: escreva no terminal o que faltou e siga com as skills que existem.
 
 ### Demanda de um repo só → você mesmo faz
 
-Crie uma worktree para não sujar o checkout principal:
-`mkdir -p {{WORKTREES}} && git -C {{RAIZ}}/<repo> worktree add {{WORKTREES}}/<repo>-wt-{{SLUG}} <branch>`, trabalhe nela,
-verifique (build, lint, testes do projeto), commite.
+Trabalhe na worktree do passo 2 (`{{WORKTREES}}/<repo>-wt-{{SLUG}}`), verifique (build, lint, testes do projeto), commite.
 Siga os passos 1 a 3 do prompt de dev como se fossem seus: o mapa de skills do repo (`{{MAPAS}}/<repo>.md`, se
 existir: leia as SKILL.md que casam e registre quais leu), o catálogo e a lib antes de criar componente (faltando,
 "Mockup de componente" abaixo; nunca desenhe você mesmo), a menor mudança completa com grep nos chamadores, e
 `verification-before-completion` antes do `PRONTO PARA PR`. Não rode `brainstorming`/`writing-plans` nesta fase:
 o spec aprovado é o design.
-Depois do `branch-open` e de qualquer script do plugin, confira `git -C {{RAIZ}}/<repo> branch --show-current`: o
-checkout principal tem de continuar na branch em que estava (lição L7). Se mudou, volte-o e diga no terminal.
+Depois de qualquer script do plugin, confira `git -C {{RAIZ}}/<repo> branch --show-current`: o checkout principal tem de
+continuar na branch em que estava (lição L7). Se mudou, diga no terminal; volte-o só se foi um script seu que o mudou
+(pode ser o usuário ou outro líder trabalhando ali).
 **Passada de UI** (repo de frontend: `jaguar-beta`, `jaguar-plus-frontend`, `jaguar-plus-ui`; outros repos: pule),
 **uma vez**, antes do `PRONTO PARA PR`: despache um **subagent novo** (Agent, `general-purpose`) só com
 `Leia {{REVIEWUI}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} base=<LINHA do repo>`. Ela só reporta.
@@ -117,7 +129,7 @@ depois rode o **Espelho do revisor** (abaixo) e siga para o passo de fechamento.
 
 ### Demanda multi-repo → um dev por repo
 
-1. `orq dev {{SLUG}} <repo> <branch>` para cada repo. Cada dev recebe o `contrato.md` e
+1. `orq dev {{SLUG}} <repo> <branch>` para cada repo: ele usa a worktree do passo 2. Cada dev recebe o `contrato.md` e
    escreve o progresso em `{{DEMANDA}}/<repo>.md` (seções Status, Pergunta, Pronto para PR, Feito).
 2. Laço de coordenação: rode `orq esperar {{SLUG}} --max 540` (é seguro dentro do limite
    do Bash; repita enquanto houver devs trabalhando). Quando ele acordar:

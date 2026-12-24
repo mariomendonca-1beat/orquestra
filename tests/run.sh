@@ -63,8 +63,11 @@ grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=" "$ESTADO/piv
 grep -q "pane rename w1:p1 pivot - lider" "$STUB_DIR/calls" && ok "pane do líder rotulada" || nok "pane do líder rotulada"
 grep -q "agent prompt lider-pivot Leia o arquivo $ESTADO/pivot/.prompt-lider.md" "$STUB_DIR/calls" \
   && ok "líder recebe o template" || nok "líder recebe o template"
-grep -q "worktree add $ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$ESTADO/pivot/.prompt-lider.md" \
+grep -q "worktree add --detach $ORQ_RAIZ/worktrees/<repo>-wt-pivot origin/HEAD" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "prompt do líder põe a worktree em worktrees/" || nok "worktrees/ no prompt do líder"
+grep -q '`jp:branch-open` com cwd \*\*nessa worktree\*\*' "$ESTADO/pivot/.prompt-lider.md" \
+  && ! grep -q "com cwd naquele repo" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "líder corta a branch na worktree, não no checkout principal (L13)" || nok "corte da branch no prompt do líder"
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
 grep -q "Leia $ESTADO/pivot/.prompt-mockup.md e siga. repo=" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder despacha o mockup em subagent" || nok "mockup no prompt do líder"
@@ -83,8 +86,12 @@ grep -q "Nada é postado no PR" "$ESTADO/pivot/.prompt-lider.md" && grep -q "ras
   && ok "líder: princípio e conferência do espelho" || nok "conferência do espelho no líder"
 grep -q "$HOME_ORQ/prompts/mapa-skills/<repo>.md" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder de um repo só aponta o mapa de skills" || nok "mapa no prompt do líder"
-[ -s "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" ] && grep -q "page-checklist" "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" \
-  && ok "mapa do beta existe" || nok "mapa do beta"
+for m in "$HOME_ORQ"/prompts/mapa-skills/*.md; do
+  head -n 1 "$m" | grep -qE 'Medido em [0-9]{2}/[0-9]{2}/[0-9]{4}, `origin/[a-z]+` @ `[0-9a-f]{7,}`' \
+    && ok "mapa $(basename "$m" .md) diz a data e o commit medidos" || nok "medição no topo de $m"
+done
+grep -qE "page-checklist|closing-checkup|screen-checkup|db_migration_for_fe" "$HOME_ORQ"/prompts/mapa-skills/*.md \
+  && nok "mapa cita skill removida" || ok "mapas sem as skills removidas"
 deve_falhar "demanda duplicada" "já existe" "$ORQ" nova pivot "$T/brief.md"
 
 echo "estado e gate"
@@ -166,6 +173,48 @@ STUB_TRUST=1 "$ORQ" nova trust "$T/brief.md" >/dev/null 2>&1 && nok "líder não
 sed -i '' '/^dev-pivot-ui \|^lider-trust /d' "$STUB_DIR/agents" 2>/dev/null; rm -rf "$ESTADO/trust"
 grep -v '^dev-pivot-ui ' "$STUB_DIR/agents" | grep -v '^lider-trust ' > "$STUB_DIR/a2"; mv "$STUB_DIR/a2" "$STUB_DIR/agents"
 awk '$1!="dev-pivot-ui"' "$ESTADO/pivot/agentes" > "$T/ag"; mv "$T/ag" "$ESTADO/pivot/agentes"
+
+echo "dev na worktree pronta (L13)"
+cortar_wt() { # repo branch: como o líder, worktree destacada e a branch cortada nela
+  git -C "$ORQ_RAIZ/$1" worktree add -q --detach "$ORQ_RAIZ/worktrees/$1-wt-pronta"
+  git -C "$ORQ_RAIZ/worktrees/$1-wt-pronta" switch -q --no-track -c "$2"; }
+sem_agente() { [ -z "$(cat "$ESTADO/pronta/agentes" | grep "^dev-" || true)" ] && ok "$1: nenhum dev registrado" || nok "$1: dev registrado"; }
+"$ORQ" nova pronta "$T/brief.md" >/dev/null 2>&1; echo implementando > "$ESTADO/pronta/estado"
+WP="$ORQ_RAIZ/worktrees/repo-a-wt-pronta"
+novo_repo repo-a outra; novo_repo repo-b feat/pronta
+principal="$(git -C "$ORQ_RAIZ/repo-a" branch --show-current)"
+cortar_wt repo-a feat/pronta
+echo sujo > "$WP/arq"
+deve_falhar "worktree suja" "mudanças não commitadas" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-a feat/pronta
+[ "$(cat "$WP/arq")" = sujo ] && ok "worktree suja fica como estava" || nok "worktree suja mexida"; rm "$WP/arq"
+deve_falhar "worktree noutra branch" "não em 'outra'" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-a outra
+igual "worktree segue na branch dela" "$(git -C "$WP" branch --show-current)" feat/pronta
+git -C "$ORQ_RAIZ/repo-a" worktree add -q "$ORQ_RAIZ/worktrees/repo-b-wt-pronta" outra
+deve_falhar "worktree de outro repo" "não é uma worktree de" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-b feat/pronta
+sem_agente "recusas"
+deve_passar "dev sobe na worktree pronta" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-a feat/pronta
+grep -q "^dev-pronta-repo-a .* $WP\$" "$ESTADO/pronta/agentes" && ok "dev registrado na worktree pronta" || nok "worktree do dev: $(cat "$ESTADO/pronta/agentes")"
+igual "checkout principal não muda" "$(git -C "$ORQ_RAIZ/repo-a" branch --show-current)" "$principal"
+git -C "$ORQ_RAIZ/repo-a" worktree remove --force "$ORQ_RAIZ/worktrees/repo-b-wt-pronta"
+git -C "$ORQ_RAIZ/repo-a" worktree remove --force "$WP"
+grep -vE '^(lider|dev)-pronta' "$STUB_DIR/agents" > "$STUB_DIR/a2"; mv "$STUB_DIR/a2" "$STUB_DIR/agents"; rm -rf "$ESTADO/pronta"
+
+echo "mapas de skills"
+export ORQ_MAPAS="$T/mapas"; mkdir -p "$ORQ_MAPAS"
+novo_repo repo-m outra
+for s in skill-viva skill_viva2; do mkdir -p "$ORQ_RAIZ/repo-m/.claude/skills/$s"; echo x > "$ORQ_RAIZ/repo-m/.claude/skills/$s/SKILL.md"; done
+git -C "$ORQ_RAIZ/repo-m" add -A; git -C "$ORQ_RAIZ/repo-m" -c user.email=t@t -c user.name=t commit -qm skills
+printf 'Fora da tabela: `pr-open`.\n\n| Vou mexer em | Leia |\n|---|---|\n| `pasta` | `skill-viva` (+ `skill_viva2`), `api/CLAUDE.md` |\n' > "$ORQ_MAPAS/repo-m.md"
+deve_falhar "sem origin/HEAD não passa por conferido" "não conferido" "$ORQ" mapas repo-m
+git -C "$ORQ_RAIZ/repo-m" update-ref refs/remotes/origin/master HEAD
+git -C "$ORQ_RAIZ/repo-m" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+deve_passar "mapa em dia" "$ORQ" mapas repo-m
+# a pasta local ainda tem a skill: o que vale é o origin/HEAD
+mkdir -p "$ORQ_RAIZ/repo-m/.claude/skills/skill-morta"
+echo '| outra | `skill-morta` |' >> "$ORQ_MAPAS/repo-m.md"
+deve_falhar "mapa que cita skill inexistente falha" "não existe em origin/HEAD: skill-morta\$" "$ORQ" mapas
+deve_passar "repo sem mapa não é erro" "$ORQ" mapas repo-a
+unset ORQ_MAPAS
 
 echo "esperar"
 deve_falhar "--max sem eventos" "nada relevante" "$ORQ" esperar --max 1
