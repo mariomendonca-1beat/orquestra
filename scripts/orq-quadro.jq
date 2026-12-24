@@ -24,7 +24,7 @@ def RANK: {"0": 0, "1": 0, "2": 1, "3": 2, "4": 2, "4a": 2, "5": 3, "5b": 4, "5c
            "6p-r": 5, "6b": 6, "6p": 6, "ORDEM_QUEBRADA": 7, "7b": 7, "7c": 8, "8": 9, "fechado": 10};
 def SITUACAO: {"2": "Sem PR / par incompleto", "3": "Em review", "4a": "Em review", "4": "Rodada de review a tratar",
   "5": "Aprovado, falta merjar STG", "5b": "Em STG, falta deploy HML", "6": "Em STG, falta validar",
-  "6a": "Correção pendente em STG", "6b": "✅ Validado pelo CS", "6p": "✅ Validado", "ORDEM_QUEBRADA": "⚠ Ordem quebrada",
+  "6a": "Correção pendente em STG", "6b": "✅ Validado em STG", "6p": "✅ Validado", "ORDEM_QUEBRADA": "⚠ Ordem quebrada",
   "7b": "Em PRD, falta deploy", "7c": "Em PRD, Pipeline rodando", "8": "Em PRD, falta merge-back", "fechado": "✅ Tudo em PRD"};
 def FASES: {"nova": "Nova", "investigando": "Investigando", "spec-pronto": "Spec pronto", "aprovado": "Aprovado",
   "implementando": "Implementando", "pr-aberto": "PR aberto", "concluida": "Concluída"};
@@ -231,7 +231,7 @@ def demanda($cfg; $loc; $apr; $agora; $todas):
       elif $rk == RANK.fechado then SITUACAO.fechado
       elif $menos.state != null then (SITUACAO[$menos.state] // ([$menos.itens[] | .state] | first) // "Em andamento")
       else ({"1": "Em review", "2": "Em review", "3": "Aprovado, falta merjar STG", "5": "Em STG, falta validar",
-             "6": "✅ Validado pelo CS", "7": "Em PRD, falta deploy"}["\($rk)"] // "Em andamento") end ) as $sit
+             "6": "✅ Validado em STG", "7": "Em PRD, falta deploy"}["\($rk)"] // "Em andamento") end ) as $sit
   | ([$repos[].itens[]]) as $itens
   | ( if ($d.prs | length) == 0 then
         (if $d.fase == "spec-pronto" then [{pessoa: $cfg.voce, texto: "aprovar ou ajustar o spec", nivel: "normal", decisao: true}]

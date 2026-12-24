@@ -98,3 +98,9 @@ Como funciona:
 - **Causa:** nenhum gate nosso olhava acessibilidade, estado de controle e locale fixo na tela antes do review. As regras da Vercel, sem perfil, brigam com o canônico (`useFormat()`, `title-case-audit`, E-216).
 - **Regra:** a passada de UI, com as regras reescritas sobre o canônico em `prompts/review-ui.md`, roda **uma vez**, num subagent novo, depois do commit e antes do PR, em repo de frontend. Ela só reporta. O dev corrige só o que é `[marcação]` (marcação, acessibilidade ou capitalização sem mudar comportamento, layout, fluxo ou dado). O que é `[pergunta]` vai ao líder. Não mudar funcionalidade que funciona.
 - **Status:** aprovada (aplicada em `prompts/review-ui.md`, `prompts/dev.md`, `prompts/lider.md`, `scripts/orq` (`renderizar`, `{{REVIEWUI}}`) e `tests/run.sh`; demanda skill-webdesign, 15/12/2026)
+
+## L14 — "validado em STG" foi lido como liberação de PRD (22/12/2026)
+- **O que houve:** o nosso teste em STG virava o evento `validado`, e a demanda passava a aparecer como pronta para PRD, sem o CS ter conferido. O próprio quadro dizia "Validado pelo CS" para qualquer PR validado, fosse quem fosse que validou.
+- **Causa:** o evento `validado` diz que alguém validou, não quem. A regra de que o CS aprova antes de PRD só existia na memória do orquestrador, e nem os prompts nem o PR a mostravam ao revisor.
+- **Regra:** toda demanda passa pela aprovação do CS antes de PRD. A única exceção é a liberação explícita do usuário para aquela demanda, nunca presumida. `validado` sem o CS leva antes, no PR de PRD, a dependência de produção sem PR "Aprovação do CS: <itens>", e toda mensagem ao revisor diz "não merjar em PRD até o CS aprovar". Rodada nova de STG depois da aprovação pede nova conferência do CS.
+- **Status:** aprovada (aplicada em `skills/orquestrador/SKILL.md`, `prompts/lider.md`, `prompts/teste-stg.md`, `scripts/orq-quadro.jq` (rótulo "Validado em STG") e `tests/run.sh`; demanda orq-regra-cs, 22/12/2026)
