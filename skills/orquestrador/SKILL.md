@@ -43,7 +43,8 @@ Escolha um slug curto (`[a-z][a-z0-9-]`, até 18 chars), escreva o brief no scra
 | líder `idle` pedindo para disparar um comando do fluxo ou propondo push | Cobre as linhas das lições: a lista de **tudo** o que o comando escreve no GitHub (L3) e, em push depois da rodada de HML merjada, "reabre a rodada; próximo comando X, de quem" (L1). Faltando, devolva ao líder antes de levar ao usuário. |
 | líder `idle` com `PRONTO PARA TESTE EM STG: cliente=<X> …` | Rode o **Teste em STG** (seção abaixo) ou, com outro teste rodando, enfileire e diga ao usuário a posição na fila. |
 | agente `morto` | Informe e proponha `"$ORQ" reviver <slug> [repo]`; só execute com o ok do usuário. |
-| linha `github <slug> <repo>#<n> <detalhe>` | Evento novo num PR de demanda (review, aprovado, comentário de revisor, merjado, `deploy_hml`/`deploy_prod`/`validado`, conflito, fechado). Uma linha ao usuário. Se mudar o próximo passo de alguém (aprovado, merjado, deploy), sugira `/orquestra:demandas-prs`. Não aja sozinho, salvo: `merjado` (ou `deploy_hml`) de um PR de **STG** → `"$ORQ" falar lider-<slug> "STG merjado: veja se a demanda chegou ao estado 6 e siga a seção 'Depois do PR aberto: teste em STG'"`. |
+| linha `github <slug> <repo>#<n> <detalhe>` | Evento novo num PR de demanda (review, aprovado, comentário de revisor, merjado, `deploy_hml`/`deploy_prod`/`validado`, conflito, fechado). Uma linha ao usuário. Se mudar o próximo passo de alguém (aprovado, merjado, deploy), sugira `/orquestra:demandas-prs`. Não aja sozinho, salvo: `merjado` (ou `deploy_hml`) de um PR de **STG** → `"$ORQ" falar lider-<slug> "STG merjado: veja se a demanda chegou ao estado 6 e siga a seção 'Depois do PR aberto: teste em STG'"`. `validado` ou `aprovado` no PR de PRD não quer dizer "pode ir para PRD": confira a **Aprovação do CS** (seção abaixo) antes de dizer isso a alguém. |
+| linha `identidade <repo>: user.… = <valor> …` | Um agente gravou identidade git na config de um repo: os commits de todas as demandas dele saem com o autor errado. Mostre a linha ao usuário na hora, com o comando de remoção que ela traz, e diga aos líderes com trabalho nesse repo para não commitar. Só remova com o OK do usuário; depois, avise-os que podem commitar. |
 | fase `pr-aberto` | Mostre os links (`"$ORQ" status <slug>`), a ordem de merge que o líder indicou e o veredito do self-review. O self-review roda sempre num **subagent novo**, nunca no contexto de quem implementou; se o líder disser que rodou no próprio contexto, devolva. Mostre também a **linha do espelho** de cada repo (achados, tratados, ignorados com motivo, conferências). Ela é obrigatória: se faltar, devolva ao líder. O espelho é só validação local e nada dele vai ao PR. Se o líder disser que o espelho postou, comentou ou gravou algo, pare e leve ao humano. |
 
 Seja breve ao reportar: uma linha por evento, detalhe só quando pede decisão.
@@ -57,7 +58,8 @@ fixo, e o usuário é **avisado a cada post** com uma linha (card, texto) para v
 |---|---|
 | fase `pr-aberto` | `PRs: <links>. Implementado, aguardando review.` |
 | `merjado`/`deploy_hml` do PR de STG (todos os PRs da demanda em STG) | `Em STG, aguardando validação.` |
-| `validado` | `Validado por <X>, aguardando deploy em PRD.` |
+| `validado`, com a aprovação do CS ou a dispensa do usuário | `Validado por <X>, aguardando deploy em PRD.` |
+| `validado`, sem nenhuma das duas | `Testado em STG, aguardando aprovação do CS.` |
 | `deploy_prod` / PRD merjado e aplicado | `Em PRD.` |
 
 No idioma de quem pediu o card. Comentário com **pergunta** ou com "aguardando <pessoa> desde DD/MM" continua
@@ -113,6 +115,42 @@ líder nem o dev: eles têm a conversa de implementação e o viés de quem fez.
 7. **"Pode mandar pro CS" só depois do teste em STG ✅, ou com o usuário dispensando o teste.**
    Rodada nova de STG (merge depois do teste) invalida o resultado: o quadro volta a
    "🧪 teste STG pendente" e o teste se refaz.
+8. **O relatório termina com a linha "Aprovação do CS".** O testador escreve sempre `pendente`, porque não sabe
+   do CS. Ao mostrar o resultado, troque por `feita (quem/quando)` ou `dispensada pelo usuário (quando)` se for o caso.
+
+## Aprovação do CS antes de PRD
+
+Origem: lição L14. **Toda demanda passa pela aprovação do CS antes de ir para PRD.** "Validado em STG" não é
+"liberado para PRD": o nosso teste em STG confere o desenvolvimento e pode virar o evento `validado`, mas não libera
+o PRD.
+
+1. **O que libera o PRD**, e só isto:
+   - a aprovação do CS (QA plan ou teste feito por ele); ou
+   - a liberação explícita do usuário para **aquela** demanda, sem CS. Nunca presuma a exceção: pressa, silêncio,
+     "já testamos" ou a dispensa do nosso teste em STG não são liberação. Na dúvida, pergunte.
+
+   Nos dois casos, registre com data: `"$ORQ" nota <slug> "dd/mm: CS aprovou (<itens>)"` ou
+   `"$ORQ" nota <slug> "dd/mm: PRD liberado sem CS pelo usuário"`. A nota é uma só por demanda e a nova apaga a
+   anterior: ao trocá-la, repita esse registro no texto novo.
+2. **`validado` sem o CS:** **antes** de gravar o evento, declare no Dev-flow, com `/jp:flow deps --pr <PRD>`, uma
+   dependência de produção sem PR: `Aprovação do CS: <itens>`, ambiente Production, no PR de PRD de **cada** repo
+   da demanda. Assim o revisor vê o PR em Espera e não há janela em que ele pareça livre. Troque `<itens>` pelo
+   que o CS vai conferir (linha com `<…>` é descartada) e não cite PR (`#n`): linha que começa por um PR é medida
+   por ele, e a baixa é recusada. Se o `validado` já saiu sem o CS (gravado por outra pessoa, ou demanda antiga em
+   `6b`), declare assim que perceber. O comando mostra o plano: leve-o ao usuário
+   antes do sim (L3).
+3. **Enquanto a aprovação está pendente**, toda mensagem ou fila para o revisor marca o PR com "não merjar em PRD
+   até o CS aprovar". A dependência só avisa: ela não impede o merge no GitHub. Se o quadro ou o `orq prs`
+   disser "merjar (PRD)" nesse meio-tempo, não repasse sem essa marca.
+4. **O CS aprovou:** registre a nota e dê baixa em cada PR de PRD:
+   `/jp:flow dep-met <linha> --env production --note "CS aprovou em dd/mm" --pr <PRD>`.
+   Em demanda com card, poste então o marco `Validado por <X>, aguardando deploy em PRD.`.
+   **O usuário liberou sem CS:** registre a nota e retire a linha com `/jp:flow deps`, com o motivo. Não dê baixa
+   como atendida: o CS não aprovou.
+5. **Rodada nova de STG depois da aprovação do CS:** a aprovação **não vale mais**, e o CS confere de novo. A linha
+   antiga continua atendida no Dev-flow, então mantenha-a e declare **outra**, com texto diferente:
+   `Aprovação do CS (rodada de dd/mm): <itens>`. Atualize a nota e volte a marcar "não merjar em PRD até o CS
+   aprovar". A liberação do usuário também era para o que ele viu: pergunte se ela continua valendo.
 
 ## Outros pedidos do usuário
 

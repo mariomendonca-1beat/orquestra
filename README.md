@@ -59,6 +59,8 @@ plugin da hora) antes e depois do update. Se mudou, grava `quadro-<antiga>-<nova
 Prompts dos agentes em `prompts/`: o `dev.md` recebe o mapa "tipo de mudança → skill" do repo
 (`prompts/mapa-skills/<repo>.md`, no lugar da linha `{{MAPA_SKILLS}}`), e o `mockup.md` é o subagent de
 contexto limpo que desenha as 3 opções de um componente que falta no catálogo e na lib (demanda fluxo-agentes).
+Os mapas trazem no topo a data e o commit medidos; `scripts/orq mapas [repo]` diz se algum cita skill que não existe mais
+no `origin/HEAD` do clone local (confere só a 2ª coluna das tabelas: skill citada fica nela).
 
 Design completo: `docs/specs/2026-10-09-orquestrador-design.md`.
 

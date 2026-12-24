@@ -63,8 +63,11 @@ grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=" "$ESTADO/piv
 grep -q "pane rename w1:p1 pivot - lider" "$STUB_DIR/calls" && ok "pane do líder rotulada" || nok "pane do líder rotulada"
 grep -q "agent prompt lider-pivot Leia o arquivo $ESTADO/pivot/.prompt-lider.md" "$STUB_DIR/calls" \
   && ok "líder recebe o template" || nok "líder recebe o template"
-grep -q "worktree add $ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$ESTADO/pivot/.prompt-lider.md" \
+grep -q "worktree add --detach $ORQ_RAIZ/worktrees/<repo>-wt-pivot origin/HEAD" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "prompt do líder põe a worktree em worktrees/" || nok "worktrees/ no prompt do líder"
+grep -q '`jp:branch-open` com cwd \*\*nessa worktree\*\*' "$ESTADO/pivot/.prompt-lider.md" \
+  && ! grep -q "com cwd naquele repo" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "líder corta a branch na worktree, não no checkout principal (L13)" || nok "corte da branch no prompt do líder"
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
 grep -q "Leia $ESTADO/pivot/.prompt-mockup.md e siga. repo=" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder despacha o mockup em subagent" || nok "mockup no prompt do líder"
@@ -83,8 +86,12 @@ grep -q "Nada é postado no PR" "$ESTADO/pivot/.prompt-lider.md" && grep -q "ras
   && ok "líder: princípio e conferência do espelho" || nok "conferência do espelho no líder"
 grep -q "$HOME_ORQ/prompts/mapa-skills/<repo>.md" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder de um repo só aponta o mapa de skills" || nok "mapa no prompt do líder"
-[ -s "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" ] && grep -q "page-checklist" "$HOME_ORQ/prompts/mapa-skills/jaguar-beta.md" \
-  && ok "mapa do beta existe" || nok "mapa do beta"
+for m in "$HOME_ORQ"/prompts/mapa-skills/*.md; do
+  head -n 1 "$m" | grep -qE 'Medido em [0-9]{2}/[0-9]{2}/[0-9]{4}, `origin/[a-z]+` @ `[0-9a-f]{7,}`' \
+    && ok "mapa $(basename "$m" .md) diz a data e o commit medidos" || nok "medição no topo de $m"
+done
+grep -qE "page-checklist|closing-checkup|screen-checkup|db_migration_for_fe" "$HOME_ORQ"/prompts/mapa-skills/*.md \
+  && nok "mapa cita skill removida" || ok "mapas sem as skills removidas"
 deve_falhar "demanda duplicada" "já existe" "$ORQ" nova pivot "$T/brief.md"
 
 echo "estado e gate"
@@ -128,6 +135,18 @@ tr '\n' ' ' < "$P" | grep -qE 'jaguar-plus`; senão, para o +passo 8' \
   && ok "dev: PRONTO vai ao espelho, sem laço de passadas" || nok "passo 8 do dev"
 grep -q "linha do espelho" "$HOME_ORQ/skills/orquestrador/SKILL.md" \
   && ok "orquestrador exige a linha do espelho no pr-aberto" || nok "linha do espelho na SKILL"
+CS="$(sed -n '/^## Aprovação do CS antes de PRD/,/^## Outros/p' "$HOME_ORQ/skills/orquestrador/SKILL.md" | tr '\n' ' ' | tr -s ' ')"
+echo "$CS" | grep -q '"Validado em STG" não é "liberado para PRD"' && echo "$CS" | grep -q "Nunca presuma a exceção" \
+  && echo "$CS" | grep -q 'nota <slug> "dd/mm: PRD liberado sem CS pelo usuário"' \
+  && ok "orquestrador: PRD só com o CS ou a liberação do usuário" || nok "regra do CS na SKILL"
+echo "$CS" | grep -q 'Aprovação do CS: <itens>' && echo "$CS" | grep -q "não merjar em PRD até o CS aprovar" \
+  && echo "$CS" | grep -q "dep-met <linha> --env production" && echo "$CS" | grep -q "a aprovação \*\*não vale mais\*\*" \
+  && ok "orquestrador: dependência do CS, baixa e rodada nova" || nok "dependência do CS na SKILL"
+LD="$(tr '\n' ' ' < "$ESTADO/pivot/.prompt-lider.md" | tr -s ' ')"
+echo "$LD" | grep -q '"pronto para PRD" sem a aprovação do CS ou a liberação explícita do humano' \
+  && echo "$LD" | grep -q 'dependência de produção sem PR `Aprovação do CS: <itens>`' \
+  && echo "$LD" | grep -q "a aprovação \*\*não vale mais\*\*" \
+  && ok "líder: nada de pronto para PRD sem o CS" || nok "regra do CS no prompt do líder"
 grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha a passada de UI em subagent" || nok "passada de UI no prompt do dev"
 grep -q "Mapa do jaguar-plus-frontend" "$P" && grep -q "jaguar-plus-screen-builder" "$P" \
@@ -154,6 +173,48 @@ STUB_TRUST=1 "$ORQ" nova trust "$T/brief.md" >/dev/null 2>&1 && nok "líder não
 sed -i '' '/^dev-pivot-ui \|^lider-trust /d' "$STUB_DIR/agents" 2>/dev/null; rm -rf "$ESTADO/trust"
 grep -v '^dev-pivot-ui ' "$STUB_DIR/agents" | grep -v '^lider-trust ' > "$STUB_DIR/a2"; mv "$STUB_DIR/a2" "$STUB_DIR/agents"
 awk '$1!="dev-pivot-ui"' "$ESTADO/pivot/agentes" > "$T/ag"; mv "$T/ag" "$ESTADO/pivot/agentes"
+
+echo "dev na worktree pronta (L13)"
+cortar_wt() { # repo branch: como o líder, worktree destacada e a branch cortada nela
+  git -C "$ORQ_RAIZ/$1" worktree add -q --detach "$ORQ_RAIZ/worktrees/$1-wt-pronta"
+  git -C "$ORQ_RAIZ/worktrees/$1-wt-pronta" switch -q --no-track -c "$2"; }
+sem_agente() { [ -z "$(cat "$ESTADO/pronta/agentes" | grep "^dev-" || true)" ] && ok "$1: nenhum dev registrado" || nok "$1: dev registrado"; }
+"$ORQ" nova pronta "$T/brief.md" >/dev/null 2>&1; echo implementando > "$ESTADO/pronta/estado"
+WP="$ORQ_RAIZ/worktrees/repo-a-wt-pronta"
+novo_repo repo-a outra; novo_repo repo-b feat/pronta
+principal="$(git -C "$ORQ_RAIZ/repo-a" branch --show-current)"
+cortar_wt repo-a feat/pronta
+echo sujo > "$WP/arq"
+deve_falhar "worktree suja" "mudanças não commitadas" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-a feat/pronta
+[ "$(cat "$WP/arq")" = sujo ] && ok "worktree suja fica como estava" || nok "worktree suja mexida"; rm "$WP/arq"
+deve_falhar "worktree noutra branch" "não em 'outra'" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-a outra
+igual "worktree segue na branch dela" "$(git -C "$WP" branch --show-current)" feat/pronta
+git -C "$ORQ_RAIZ/repo-a" worktree add -q "$ORQ_RAIZ/worktrees/repo-b-wt-pronta" outra
+deve_falhar "worktree de outro repo" "não é uma worktree de" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-b feat/pronta
+sem_agente "recusas"
+deve_passar "dev sobe na worktree pronta" env ORQ_PAPEL=lider "$ORQ" dev pronta repo-a feat/pronta
+grep -q "^dev-pronta-repo-a .* $WP\$" "$ESTADO/pronta/agentes" && ok "dev registrado na worktree pronta" || nok "worktree do dev: $(cat "$ESTADO/pronta/agentes")"
+igual "checkout principal não muda" "$(git -C "$ORQ_RAIZ/repo-a" branch --show-current)" "$principal"
+git -C "$ORQ_RAIZ/repo-a" worktree remove --force "$ORQ_RAIZ/worktrees/repo-b-wt-pronta"
+git -C "$ORQ_RAIZ/repo-a" worktree remove --force "$WP"
+grep -vE '^(lider|dev)-pronta' "$STUB_DIR/agents" > "$STUB_DIR/a2"; mv "$STUB_DIR/a2" "$STUB_DIR/agents"; rm -rf "$ESTADO/pronta"
+
+echo "mapas de skills"
+export ORQ_MAPAS="$T/mapas"; mkdir -p "$ORQ_MAPAS"
+novo_repo repo-m outra
+for s in skill-viva skill_viva2; do mkdir -p "$ORQ_RAIZ/repo-m/.claude/skills/$s"; echo x > "$ORQ_RAIZ/repo-m/.claude/skills/$s/SKILL.md"; done
+git -C "$ORQ_RAIZ/repo-m" add -A; git -C "$ORQ_RAIZ/repo-m" -c user.email=t@t -c user.name=t commit -qm skills
+printf 'Fora da tabela: `pr-open`.\n\n| Vou mexer em | Leia |\n|---|---|\n| `pasta` | `skill-viva` (+ `skill_viva2`), `api/CLAUDE.md` |\n' > "$ORQ_MAPAS/repo-m.md"
+deve_falhar "sem origin/HEAD não passa por conferido" "não conferido" "$ORQ" mapas repo-m
+git -C "$ORQ_RAIZ/repo-m" update-ref refs/remotes/origin/master HEAD
+git -C "$ORQ_RAIZ/repo-m" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master
+deve_passar "mapa em dia" "$ORQ" mapas repo-m
+# a pasta local ainda tem a skill: o que vale é o origin/HEAD
+mkdir -p "$ORQ_RAIZ/repo-m/.claude/skills/skill-morta"
+echo '| outra | `skill-morta` |' >> "$ORQ_MAPAS/repo-m.md"
+deve_falhar "mapa que cita skill inexistente falha" "não existe em origin/HEAD: skill-morta\$" "$ORQ" mapas
+deve_passar "repo sem mapa não é erro" "$ORQ" mapas repo-a
+unset ORQ_MAPAS
 
 echo "esperar"
 deve_falhar "--max sem eventos" "nada relevante" "$ORQ" esperar --max 1
@@ -548,7 +609,8 @@ tem_l "Espera de outra demanda: ninguém age nesta linha" q-segue "| não — es
 nao_l "Espera de outra demanda: sem ⚠" q-segue "⚠"
 tem_l "só HML por desenho não segura o PRD de outro repo" q-revert "**Guilherme:** merjar beta #371 (PRD)"
 nao_l "só HML por desenho: sem 'só depois do'" q-revert "só depois do"
-tem_l "só HML por desenho não puxa o Estado" q-revert "| ✅ Validado pelo CS |"
+tem_l "só HML por desenho não puxa o Estado" q-revert "| ✅ Validado em STG |"
+grep -q "Validado pelo CS" "$HOME_ORQ/scripts/orq-quadro.jq" && nok "quadro ainda diz Validado pelo CS" || ok "quadro não atribui o validado ao CS"
 tem "padrão: sem recados" "**Resumão**"
 nao "padrão: recados só com --recados" "**Recados prontos**"
 nao "padrão: decisões só com --recados" "**Decisões pendentes suas**"
@@ -663,6 +725,7 @@ out="$(ostg q-teste prompt --cliente "Renuar & Cia")"
 tem "prompt traz os critérios" "1. datas em DD/MM"; tem "e o último critério" "2. Store Name preenchido"
 nao "prompt não leva a abordagem" "abordagem-secreta"; nao "nem o objetivo" "objetivo-x"
 tem "prompt traz os PRs" "- $P/250"; tem "prompt traz o cliente" "Cliente para o teste: Renuar & Cia"
+tem "relatório termina com a aprovação do CS" "Aprovação do CS: pendente | feita (quem/quando) | dispensada pelo usuário (quando)"
 tem "prompt traz a URL de STG" "https://app-staging.1beat.com.br"; nao "sem marcador sobrando" "{{"
 out="$(ostg q-teste prompt)"; tem "sem cliente: não trocar" "não troque"
 printf '# Spec\n\n## 4. Objetivo\nobjetivo-x\n\n## 5. Critérios de aceite (STG, cliente 150)\n\n1. numerado-um\n\n## 6. Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
@@ -1047,5 +1110,81 @@ igual "07:30" "$(plutil -extract StartCalendarInterval.2.Hour raw "$PL"):$(pluti
 deve_passar "remove" porq plugin-diario remover
 [ ! -e "$PL" ] && ok "plist apagado" || nok "plist ficou"
 grep -q "^bootout gui/$(id -u)/com.orquestra.plugin-diario" "$SC/launchctl" && ok "descarrega do launchd" || nok "bootout"
+
+echo "identidade git nos repos"
+# raiz própria e config global falsa: a identidade de quem roda os testes não entra
+IR="$T/ident"; IE="$IR/.orquestra/demandas"; IG="$T/ident-global"
+mkdir -p "$IR/.orquestra" "$IR/worktrees"
+git config --file "$IG" user.name "Pessoa Certa"; git config --file "$IG" user.email certa@exemplo
+iorq() { env ORQ_RAIZ="$IR" GIT_CONFIG_GLOBAL="$IG" GIT_CONFIG_NOSYSTEM=1 "$@"; }
+for r in app api; do
+  git init -q "$IR/$r"; git -C "$IR/$r" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+done
+git -C "$IR/app" worktree add -q "$IR/worktrees/app-wt-x" -b feat/x
+git -C "$IR/app" branch feat/dois
+iorq "$ORQ" nova ident "$T/brief.md" >/dev/null 2>&1; echo implementando > "$IE/ident/estado"
+AV="⚠ identidade git"
+cala() { if echo "$out" | grep -q "identidade"; then nok "$1 — $out"; else ok "$1"; fi; }
+
+out="$(iorq "$ORQ" status 2>&1)"; cala "sem user.* local: status calado"
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"; cala "sem user.* local: esperar calado"
+git -C "$IR/app" config user.name "Pessoa Certa"
+out="$(iorq "$ORQ" status 2>&1)"; cala "local igual ao global: calado"
+git -C "$IR/app" config --unset user.name
+
+# o caso real: git config dentro da worktree ligada vai para o config do repo inteiro
+git -C "$IR/worktrees/app-wt-x" config user.name ensaio
+git -C "$IR/worktrees/app-wt-x" config user.email ensaio@local
+antes="$(cksum < "$IR/app/.git/config")"
+out="$(iorq "$ORQ" status 2>&1)"
+echo "$out" | grep -q "$AV.*app: user.name = ensaio (esperado: Pessoa Certa)" && ok "status avisa o user.name" || nok "status user.name: $out"
+echo "$out" | grep -q "app: user.email = ensaio@local (esperado: certa@exemplo)" && ok "status avisa o user.email" || nok "status user.email: $out"
+igual "uma linha por chave, sem repetir na worktree" "$(echo "$out" | grep -c "$AV")" 2
+echo "$out" | grep -q "api:" && nok "repo limpo não aparece" || ok "repo limpo não aparece"
+out="$(iorq "$ORQ" status ident 2>&1)"; echo "$out" | grep -q "$AV" && ok "status <slug> também avisa" || nok "status slug: $out"
+out="$(iorq ORQ_IDENTIDADE=0 "$ORQ" status 2>&1)"; cala "ORQ_IDENTIDADE=0 desliga"
+out="$(iorq "$ORQ" dev ident app feat/dois 2>&1)"
+echo "$out" | grep -q "$AV" && ok "dev avisa" || nok "dev avisa: $out"
+echo "$out" | grep -q "no ar" && ok "dev sobe mesmo assim" || nok "dev sobe: $out"
+out="$(iorq "$ORQ" esperar ident --max 1 2>&1)"; cala "esperar <slug> não avisa"
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"
+echo "$out" | grep -q "^identidade  app: user.name = ensaio" && ok "esperar global acorda" || nok "esperar acorda: $out"
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"; cala "esperar avisa uma vez só"
+igual "o orq não mexe no config" "$(cksum < "$IR/app/.git/config")" "$antes"
+
+# o comando sugerido remove; se voltar, avisa de novo
+iorq "$ORQ" status 2>/dev/null | sed -n 's/^.*remover: //p' > "$T/remover"
+igual "um comando de remoção por linha" "$(grep -c '^git config --file ' "$T/remover")" 2
+bash "$T/remover"
+out="$(iorq "$ORQ" status 2>&1)"; cala "o comando sugerido resolve"
+iorq "$ORQ" esperar --max 1 >/dev/null 2>&1
+git -C "$IR/app" config user.name ensaio
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"
+echo "$out" | grep -q "^identidade  app: user.name" && ok "voltou: avisa de novo" || nok "voltou: $out"
+git -C "$IR/app" config --unset user.name
+
+# author.* vence user.*: também conta
+git -C "$IR/api" config author.email ensaio@local
+out="$(iorq "$ORQ" status 2>&1)"
+echo "$out" | grep -q "api: author.email = ensaio@local (esperado: certa@exemplo)" && ok "author.* local também avisa" || nok "author.*: $out"
+git -C "$IR/api" config --unset author.email
+
+# só na worktree (extensions.worktreeConfig)
+git -C "$IR/app" config extensions.worktreeConfig true
+git -C "$IR/worktrees/app-wt-x" config --worktree user.name so-aqui
+out="$(iorq "$ORQ" status 2>&1)"
+echo "$out" | grep -q "worktrees/app-wt-x: user.name = so-aqui" && ok "config --worktree também avisa" || nok "config --worktree: $out"
+iorq "$ORQ" status 2>/dev/null | sed -n 's/^.*remover: //p' | bash
+out="$(iorq "$ORQ" status 2>&1)"; cala "o comando sugerido resolve na worktree"
+
+# sem identidade global não há com o que comparar
+git -C "$IR/app" config user.name unica; : > "$IG"
+out="$(iorq "$ORQ" status 2>&1)"; cala "sem identidade global: calado"
+for p in lider dev espelho; do
+  tr '\n' ' ' < "$HOME_ORQ/prompts/$p.md" | grep -q 'git config`.*git -c user.name=' && ok "$p: regra do git config" || nok "regra do git config em $p"
+done
+for p in lider dev; do
+  tr '\n' ' ' < "$HOME_ORQ/prompts/$p.md" | grep -qE '[Pp]are +\*\*antes de commitar\*\*' && ok "$p: para antes de commitar" || nok "parar antes de commitar em $p"
+done
 
 if [ "$falhas" -eq 0 ]; then echo "tudo verde"; else echo "$falhas falha(s)"; exit 1; fi

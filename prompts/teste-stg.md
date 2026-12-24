@@ -66,9 +66,12 @@ Pedidos (OK do usuário, cliente, login), se houver:
 - …
 
 Veredito: ok | achados | incompleto
+Aprovação do CS: pendente | feita (quem/quando) | dispensada pelo usuário (quando)
 ```
 
 - ✅ o critério se cumpre na tela; ⚠️ cumpre com ressalva (diga qual); ❌ não cumpre.
 - `ok` só se todos os critérios testáveis deram ✅ e nenhum ficou sem testar; `achados` se há
   algum ⚠️/❌; `incompleto` se algum não deu para testar.
+- `Aprovação do CS`: escreva `pendente`. O seu teste não substitui o do CS nem libera PRD; quem troca para `feita`
+  ou `dispensada` é o orquestrador.
 - Feche as abas que você abriu.

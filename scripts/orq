@@ -189,8 +189,9 @@ subir_agente() { # nome pane arquivo-prompt [confiar]
     ok=1; saida="$(iniciar_agente "$1" "$2")" || ok=""
   fi
   if [ -z "$ok" ]; then
-    # worktree recém-criada pelo próprio orq é uma raiz git nova: o Claude pergunta se
-    # confia na pasta. Só nesse caso o orq responde "sim" sozinho.
+    # worktree nova da demanda (criada pelo orq dev, ou pelo líder e conferida em worktree_pronta)
+    # é uma raiz git nova: o Claude pergunta se confia na pasta. Só nesse caso o orq responde
+    # "sim" sozinho.
     if [ "${4:-}" = confiar ] && h agent read "$1" --source detection 2>/dev/null | grep -q "trust this folder"; then
       h agent send-keys "$1" down enter >/dev/null
       h agent wait "$1" --until idle --timeout 60000 >/dev/null \
@@ -209,6 +210,53 @@ subir_agente() { # nome pane arquivo-prompt [confiar]
     fi
   fi
   h agent prompt "$1" "$leia" >/dev/null
+}
+
+# --- identidade git ----------------------------------------------------------
+
+# Guarda da lição L16: uma linha por chave user/author/committer (name|email) gravada na config de um
+# repo da raiz, ou só de uma worktree, com valor diferente do global. Só lê: quem remove é o humano.
+# A worktree ligada usa a config do repo principal, então só é aberta se tiver config.worktree.
+# Sem valor global não há com o que comparar: calado. ORQ_IDENTIDADE=0 desliga.
+identidade_linhas() {
+  [ "${ORQ_IDENTIDADE:-1}" != 0 ] || return 0
+  local d gd ligada
+  for d in "$RAIZ"/*/ "$RAIZ"/worktrees/*/ "$RAIZ"/.orquestra/; do
+    d="${d%/}"; ligada=0
+    if [ -f "$d/.git" ]; then
+      gd="$(sed -n 's/^gitdir: //p' "$d/.git")"
+      case "$gd" in /*) ;; *) gd="$d/$gd" ;; esac
+      [ -f "$gd/config.worktree" ] || continue
+      ligada=1
+    elif [ ! -d "$d/.git" ]; then continue; fi
+    { git -C "$d" config --show-scope --show-origin --get-regexp '^(user|author|committer)\.(name|email)$' 2>/dev/null || true; } \
+      | DIR="$d" NOME="${d#"$RAIZ"/}" LIGADA="$ligada" awk -F '\t' '
+        { i = index($3, " "); k = i ? substr($3, 1, i - 1) : $3; v = i ? substr($3, i + 1) : "" }
+        $1 == "global" || $1 == "system" { certo[k] = v }
+        $1 == "worktree" || ($1 == "local" && ENVIRON["LIGADA"] == 0) {
+          n++; chave[n] = k; valor[n] = v; arq = substr($2, 6)
+          origem[n] = (arq ~ /^\//) ? arq : ENVIRON["DIR"] "/" arq }
+        END { for (i = 1; i <= n; i++) {
+          k = chave[i]; e = certo[k]
+          if (e == "") { u = k; sub(/^[a-z]+/, "user", u); e = certo[u] }
+          if (e != "" && valor[i] != e)
+            printf "%s: %s = %s (esperado: %s) — remover: git config --file \047%s\047 --unset-all %s\n", ENVIRON["NOME"], k, valor[i], e, origem[i], k } }'
+  done
+}
+
+identidade_avisar() {
+  local l; l="$(identidade_linhas)"
+  [ -z "$l" ] || echo "$l" | sed 's/^/⚠ identidade git gravada no repo: /'
+}
+
+# para o esperar global: só as linhas que ainda não foram avisadas (demandas/.identidade-avisada)
+identidade_eventos() {
+  local f="$ESTADO/.identidade-avisada" l
+  l="$(identidade_linhas)"
+  if [ -n "$l" ]; then
+    if [ -f "$f" ]; then echo "$l" | grep -vxFf "$f" || true; else echo "$l"; fi | sed 's/^/identidade  /'
+    echo "$l" > "$f"
+  else rm -f "$f"; fi
 }
 
 # --- comandos ---------------------------------------------------------------
@@ -289,6 +337,40 @@ cmd_estado() {
   esac
 }
 
+# morre se a pasta que já existe não é uma worktree deste repo, na branch pedida e limpa
+worktree_pronta() { # repo worktree branch
+  local comum atual
+  comum="$(git -C "$2" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || comum=""
+  [ -n "$comum" ] && [ "$(git -C "$2" rev-parse --show-toplevel)" = "$(cd "$2" && pwd -P)" ] \
+    && [ "$comum" = "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)" ] \
+    || die "'$2' já existe e não é uma worktree de $1; decida se remove"
+  atual="$(git -C "$2" branch --show-current)"
+  [ "$atual" = "$3" ] || die "worktree '$2' já existe na branch '${atual:-destacada}', não em '$3'; decida se reaproveita ou remove"
+  [ -z "$(git -C "$2" status --porcelain)" ] || die "worktree '$2' já existe e tem mudanças não commitadas; decida se reaproveita ou remove"
+}
+
+# as skills da 2ª coluna das tabelas de cada mapa têm de existir em origin/HEAD do clone (sem rede)
+cmd_mapas() { # [repo]
+  local pasta="${ORQ_MAPAS:-$ORQ_HOME/prompts/mapa-skills}" mapa repo citadas existem faltam falhou=0
+  [ $# -le 1 ] || die "uso: orq mapas [repo]"
+  if [ -n "${1:-}" ] && [ ! -f "$pasta/$1.md" ]; then echo "$1: sem mapa de skills"; return 0; fi
+  for mapa in "$pasta/"${1:-*}.md; do
+    repo="$(basename "$mapa" .md)"
+    if ! existem="$(git -C "$RAIZ/$repo" ls-tree -d --name-only refs/remotes/origin/HEAD .claude/skills/ 2>/dev/null)"; then
+      echo "$repo: não conferido (sem clone em $RAIZ/$repo, ou sem origin/HEAD: git remote set-head origin -a)"; falhou=1; continue
+    fi
+    citadas="$(awk -F'|' '/^\|/ {print $3}' "$mapa" | { grep -oE '`[A-Za-z0-9_][A-Za-z0-9_-]*`' || true; } | tr -d '`' | sort -u)"
+    if [ -z "$citadas" ]; then echo "$repo: o mapa não cita skill nenhuma na 2ª coluna das tabelas"; falhou=1; continue; fi
+    faltam="$(comm -23 <(echo "$citadas") <(echo "$existem" | sed 's|.*/||' | sort -u))"
+    if [ -n "$faltam" ]; then
+      echo "$repo: o mapa cita skill que não existe em origin/HEAD: $(echo "$faltam" | paste -sd' ' -)"; falhou=1
+    else
+      echo "$repo: mapa em dia ($(echo "$citadas" | wc -l | tr -d ' ') skills em origin/HEAD @ $(git -C "$RAIZ/$repo" rev-parse --short refs/remotes/origin/HEAD))"
+    fi
+  done
+  return "$falhou"
+}
+
 cmd_dev() {
   [ $# -eq 3 ] || die "uso: orq dev <slug> <repo> <branch>"
   local slug="$1" repo="$2" branch="$3" d ap nome wt ancora r pane ws dir
@@ -299,14 +381,19 @@ cmd_dev() {
   d="$(dir_demanda "$slug")"
   [ -d "$RAIZ/$repo/.git" ] || [ -f "$RAIZ/$repo/.git" ] || die "repo '$RAIZ/$repo' não é um checkout git"
   git -C "$RAIZ/$repo" rev-parse --verify -q "refs/heads/$branch" >/dev/null \
-    || die "branch '$branch' não existe em $repo; rode $PLUGIN_PREFIXO:branch-open antes"
+    || die "branch '$branch' não existe em $repo; corte-a na worktree da demanda ($PLUGIN_PREFIXO:branch-open) antes"
   ap="$(apelido "$repo")"
   nome="dev-$slug-$ap"
   [ -z "$(agente_campo "$slug" "$nome" 1)" ] || die "'$nome' já existe nesta demanda (morto? use orq reviver $slug $repo)"
   wt="$WORKTREES/$repo-wt-$slug"
-  [ ! -e "$wt" ] || die "worktree '$wt' já existe; decida se reaproveita ou remove"
-  mkdir -p "$WORKTREES"
-  git -C "$RAIZ/$repo" worktree add -q "$wt" "$branch"
+  identidade_avisar >&2
+  if [ -e "$wt" ]; then
+    # o líder corta a branch na própria worktree da demanda (lição L13)
+    worktree_pronta "$RAIZ/$repo" "$wt" "$branch"
+  else
+    mkdir -p "$WORKTREES"
+    git -C "$RAIZ/$repo" worktree add -q "$wt" "$branch"
+  fi
 
   # primeiro dev à direita do líder; os seguintes empilhados abaixo do último dev
   ancora="$(awk '$4=="dev" {p=$2} END {print p}' "$d/agentes")"
@@ -373,6 +460,7 @@ snapshot() { # [slug]
 
 cmd_status() {
   local slug="${1:-}" linha
+  identidade_avisar
   [ -n "$slug" ] || plugin_linha_status
   [ -d "$ESTADO" ] && [ -n "$(ls -A "$ESTADO" 2>/dev/null | grep -v '^\.')" ] || { echo "nenhuma demanda"; return; }
   snapshot "$slug" | while read -r tipo s a b c; do
@@ -452,6 +540,7 @@ cmd_esperar() {
     if [ "$escopo" = global ]; then
       gh_linhas="$(github_poll)"; [ -z "$gh_linhas" ] || mudou="$gh_linhas"$'\n'
       gh_linhas="$(plugin_eventos)"; [ -z "$gh_linhas" ] || mudou="$mudou$gh_linhas"$'\n'
+      gh_linhas="$(identidade_eventos)"; [ -z "$gh_linhas" ] || mudou="$mudou$gh_linhas"$'\n'
     fi
     while IFS= read -r linha; do
       [ -n "$linha" ] || continue
@@ -762,11 +851,16 @@ orq — orquestrador de demandas via herdr   (raiz: $RAIZ, papel: $PAPEL)
   orq nova <slug> <arquivo-brief>     cria demanda, workspace e líder
   orq estado <slug> <fase> [nota]     muda a fase (fases: $FASES)
                                       em pr-aberto, "pr-aberto <links>" de novo regrava os links
-  orq dev <slug> <repo> <branch>      cria worktree + dev (só em implementando)
+  orq dev <slug> <repo> <branch>      sobe o dev na worktree da demanda; cria se não existe (só em
+                                      implementando)
+  orq mapas [repo]                    confere se as skills citadas nos mapas existem em origin/HEAD
+                                      do clone local (só lê, sem rede; dispensa o herdr)
   orq falar <agente> "<msg>"          manda mensagem/comando a um agente
   orq ler <agente> [linhas]           lê a tela recente do agente
   orq teclas <agente> <tecla>...      envia teclas (só com decisão do usuário)
-  orq status [slug]                   fases e estado vivo dos agentes
+  orq status [slug]                   fases e estado vivo dos agentes. Aqui, no dev e no esperar global:
+                                      aviso de user.* gravado num repo, diferente do global, com o
+                                      comando para remover (o orq não remove; ORQ_IDENTIDADE=0 desliga)
   orq prs [slug] [--todas] [--json]   PRs das demandas no GitHub: merge, conflito, eventos,
                                       alertas e próximo passo (só lê; dispensa o herdr)
   orq painel [--local] [--abrir]      gera demandas/painel.html (o quadro agrupado por quem tem
@@ -802,8 +896,8 @@ EOF
 
 main() {
   local sub="${1:-ajuda}"; shift || true
-  # `prs`, `painel`, `nota`, `card`, `segurar`, `stg` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
-  case "$sub" in prs|painel|nota|card|segurar|stg|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
+  # `prs`, `painel`, `nota`, `card`, `segurar`, `stg`, `mapas` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
+  case "$sub" in prs|painel|nota|card|segurar|stg|mapas|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
   command -v jq >/dev/null || die "precisa do jq"
   plugin_ler
   RAIZ="$(achar_raiz)"
@@ -817,7 +911,7 @@ main() {
     fila)
       if [ "${1:-}" = --atualizar ]; then shift; ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-fila" --atualizar "$@" >/dev/null || true; fi
       ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-fila" --idade "$@" ;;
-    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|segurar|stg) "cmd_$sub" "$@" ;;
+    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|segurar|stg|mapas) "cmd_$sub" "$@" ;;
     plugin-diario) cmd_plugin_diario "$@" ;;
     ajuda|-h|--help) ajuda ;;
     *) die "comando desconhecido '$sub' (orq ajuda)" ;;

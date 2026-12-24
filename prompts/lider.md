@@ -30,6 +30,13 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
    uma skill dele pedir sessão (sessão ausente ou vencida, VPN fora), não tente logar nem
    contornar: escreva `PEDIDO DE LOGIN: /{{JP}}:devflow {{DEVFLOW_LOGIN}}` e pare. O
    orquestrador leva ao humano e te avisa quando puder seguir.
+9. **Nunca rode `git config` que grave chave** (`user.*` ou qualquer outra) em clone ou worktree dos repos:
+   a config de uma worktree é a do repositório inteiro, e a identidade de teste
+   passa a assinar os commits de todas as demandas (lição L16). Para ensaio, só no comando:
+   `git -c user.name=… -c user.email=… <comando>` ou `GIT_AUTHOR_*`/`GIT_COMMITTER_*`.
+   Viu o aviso `identidade git gravada no repo` (ou um autor estranho no `git log`)? Pare
+   **antes de commitar** e reporte no seu terminal, com a linha do aviso. Não remova por conta própria: a identidade é
+   corrigida com o OK do humano, e só depois você commita.
 
 ## Fase 1 — investigar e escrever o spec
 
@@ -82,21 +89,33 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 ## Fase 2 — implementar (após receber `aprovado`)
 
 1. `orq estado {{SLUG}} implementando`
-2. Para **cada** repo do spec, rode a skill `{{JP}}:branch-open` com cwd naquele repo
-   (ela corta a branch sem trocar de branch). Anote o nome da branch.
+2. Para **cada** repo do spec, corte a branch **dentro da worktree da demanda, nunca no checkout principal**
+   (lição L13: o script do `branch-open` troca a branch da pasta em que roda, e outro líder pode estar no mesmo repo):
+   1. anote a branch do checkout principal: `git -C {{RAIZ}}/<repo> branch --show-current`;
+   2. crie a worktree destacada na LINHA (`origin/HEAD`):
+      `mkdir -p {{WORKTREES}} && { git -C {{RAIZ}}/<repo> fetch -q origin || { sleep 2; git -C {{RAIZ}}/<repo> fetch -q origin; }; } && git -C {{RAIZ}}/<repo> worktree add --detach {{WORKTREES}}/<repo>-wt-{{SLUG}} origin/HEAD`;
+   3. rode a skill `{{JP}}:branch-open` com cwd **nessa worktree** (`cd` no mesmo comando do script): ela faz as
+      checagens e deixa a worktree na branch nova. Nada de rodá-la no checkout principal, nem com `--dry-run`.
+      Repo sem `.claude/flow/topology.json` (o script recusa): confira que o nome está livre (branch local, branch
+      remota e `gh pr list --head <branch> --state all`) e rode `git switch --no-track -c <branch>` na worktree;
+   4. confira: a worktree está na branch nova, e o checkout principal na mesma branch do item 1.
+   Erro `cannot lock ref` (no `fetch` ou no script) é outro líder buscando no mesmo repo ao mesmo tempo: repita o
+   comando que falhou, na mesma worktree se ela já existe. O script recusou por outro motivo? Remova a worktree
+   destacada (`git worktree remove`), resolva o motivo e crie a worktree de novo.
+3. Rode `orq mapas <repo>`: diz se o mapa de skills do repo cita skill que não existe mais. Mapa velho não trava a
+   demanda: escreva no terminal o que faltou e siga com as skills que existem.
 
 ### Demanda de um repo só → você mesmo faz
 
-Crie uma worktree para não sujar o checkout principal:
-`mkdir -p {{WORKTREES}} && git -C {{RAIZ}}/<repo> worktree add {{WORKTREES}}/<repo>-wt-{{SLUG}} <branch>`, trabalhe nela,
-verifique (build, lint, testes do projeto), commite.
+Trabalhe na worktree do passo 2 (`{{WORKTREES}}/<repo>-wt-{{SLUG}}`), verifique (build, lint, testes do projeto), commite.
 Siga os passos 1 a 3 do prompt de dev como se fossem seus: o mapa de skills do repo (`{{MAPAS}}/<repo>.md`, se
 existir: leia as SKILL.md que casam e registre quais leu), o catálogo e a lib antes de criar componente (faltando,
 "Mockup de componente" abaixo; nunca desenhe você mesmo), a menor mudança completa com grep nos chamadores, e
 `verification-before-completion` antes do `PRONTO PARA PR`. Não rode `brainstorming`/`writing-plans` nesta fase:
 o spec aprovado é o design.
-Depois do `branch-open` e de qualquer script do plugin, confira `git -C {{RAIZ}}/<repo> branch --show-current`: o
-checkout principal tem de continuar na branch em que estava (lição L7). Se mudou, volte-o e diga no terminal.
+Depois de qualquer script do plugin, confira `git -C {{RAIZ}}/<repo> branch --show-current`: o checkout principal tem de
+continuar na branch em que estava (lição L7). Se mudou, diga no terminal; volte-o só se foi um script seu que o mudou
+(pode ser o usuário ou outro líder trabalhando ali).
 **Passada de UI** (repo de frontend: `jaguar-beta`, `jaguar-plus-frontend`, `jaguar-plus-ui`; outros repos: pule),
 **uma vez**, antes do `PRONTO PARA PR`: despache um **subagent novo** (Agent, `general-purpose`) só com
 `Leia {{REVIEWUI}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} base=<LINHA do repo>`. Ela só reporta.
@@ -117,7 +136,7 @@ depois rode o **Espelho do revisor** (abaixo) e siga para o passo de fechamento.
 
 ### Demanda multi-repo → um dev por repo
 
-1. `orq dev {{SLUG}} <repo> <branch>` para cada repo. Cada dev recebe o `contrato.md` e
+1. `orq dev {{SLUG}} <repo> <branch>` para cada repo: ele usa a worktree do passo 2. Cada dev recebe o `contrato.md` e
    escreve o progresso em `{{DEMANDA}}/<repo>.md` (seções Status, Pergunta, Pronto para PR, Feito).
 2. Laço de coordenação: rode `orq esperar {{SLUG}} --max 540` (é seguro dentro do limite
    do Bash; repita enquanto houver devs trabalhando). Quando ele acordar:
@@ -299,3 +318,11 @@ O orquestrador te avisa quando o PR de STG for merjado (ou quando o humano pedir
    próximo comando e de quem (regra 7). Depois do novo merge em STG, volte ao passo 1.
 5. Teste ✅ (ou dispensado pelo humano): atualize o `## Onde está` ("Em homologação; testado,
    falta a validação do CS.") e só então, se o humano pedir, prepare o pedido de validação.
+6. **Tudo passa pelo CS antes de PRD** (lição L14). "Validado em STG" não é "liberado para PRD". Nunca diga nem
+   escreva no `resumo.md` "pronto para PRD" sem a aprovação do CS ou a liberação explícita do humano para esta
+   demanda, que chega pelo orquestrador; nunca presuma a exceção.
+   - Se for gravar o `validado` sem o CS, **antes** declare com `{{JP}}:flow deps`, no PR de PRD de cada repo, a
+     dependência de produção sem PR `Aprovação do CS: <itens>` (sem citar `#n`). Se ele já foi
+     gravado sem o CS, declare assim que perceber. O plano do comando vai antes ao orquestrador (regra 6).
+   - Rodada nova de STG depois da aprovação do CS: a aprovação **não vale mais**, e o CS confere de novo. Mantenha a
+     linha antiga e declare outra, `Aprovação do CS (rodada de dd/mm): <itens>`.
