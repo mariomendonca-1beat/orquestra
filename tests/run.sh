@@ -1111,4 +1111,80 @@ deve_passar "remove" porq plugin-diario remover
 [ ! -e "$PL" ] && ok "plist apagado" || nok "plist ficou"
 grep -q "^bootout gui/$(id -u)/com.orquestra.plugin-diario" "$SC/launchctl" && ok "descarrega do launchd" || nok "bootout"
 
+echo "identidade git nos repos"
+# raiz própria e config global falsa: a identidade de quem roda os testes não entra
+IR="$T/ident"; IE="$IR/.orquestra/demandas"; IG="$T/ident-global"
+mkdir -p "$IR/.orquestra" "$IR/worktrees"
+git config --file "$IG" user.name "Pessoa Certa"; git config --file "$IG" user.email certa@exemplo
+iorq() { env ORQ_RAIZ="$IR" GIT_CONFIG_GLOBAL="$IG" GIT_CONFIG_NOSYSTEM=1 "$@"; }
+for r in app api; do
+  git init -q "$IR/$r"; git -C "$IR/$r" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+done
+git -C "$IR/app" worktree add -q "$IR/worktrees/app-wt-x" -b feat/x
+git -C "$IR/app" branch feat/dois
+iorq "$ORQ" nova ident "$T/brief.md" >/dev/null 2>&1; echo implementando > "$IE/ident/estado"
+AV="⚠ identidade git"
+cala() { if echo "$out" | grep -q "identidade"; then nok "$1 — $out"; else ok "$1"; fi; }
+
+out="$(iorq "$ORQ" status 2>&1)"; cala "sem user.* local: status calado"
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"; cala "sem user.* local: esperar calado"
+git -C "$IR/app" config user.name "Pessoa Certa"
+out="$(iorq "$ORQ" status 2>&1)"; cala "local igual ao global: calado"
+git -C "$IR/app" config --unset user.name
+
+# o caso real: git config dentro da worktree ligada vai para o config do repo inteiro
+git -C "$IR/worktrees/app-wt-x" config user.name ensaio
+git -C "$IR/worktrees/app-wt-x" config user.email ensaio@local
+antes="$(cksum < "$IR/app/.git/config")"
+out="$(iorq "$ORQ" status 2>&1)"
+echo "$out" | grep -q "$AV.*app: user.name = ensaio (esperado: Pessoa Certa)" && ok "status avisa o user.name" || nok "status user.name: $out"
+echo "$out" | grep -q "app: user.email = ensaio@local (esperado: certa@exemplo)" && ok "status avisa o user.email" || nok "status user.email: $out"
+igual "uma linha por chave, sem repetir na worktree" "$(echo "$out" | grep -c "$AV")" 2
+echo "$out" | grep -q "api:" && nok "repo limpo não aparece" || ok "repo limpo não aparece"
+out="$(iorq "$ORQ" status ident 2>&1)"; echo "$out" | grep -q "$AV" && ok "status <slug> também avisa" || nok "status slug: $out"
+out="$(iorq ORQ_IDENTIDADE=0 "$ORQ" status 2>&1)"; cala "ORQ_IDENTIDADE=0 desliga"
+out="$(iorq "$ORQ" dev ident app feat/dois 2>&1)"
+echo "$out" | grep -q "$AV" && ok "dev avisa" || nok "dev avisa: $out"
+echo "$out" | grep -q "no ar" && ok "dev sobe mesmo assim" || nok "dev sobe: $out"
+out="$(iorq "$ORQ" esperar ident --max 1 2>&1)"; cala "esperar <slug> não avisa"
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"
+echo "$out" | grep -q "^identidade  app: user.name = ensaio" && ok "esperar global acorda" || nok "esperar acorda: $out"
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"; cala "esperar avisa uma vez só"
+igual "o orq não mexe no config" "$(cksum < "$IR/app/.git/config")" "$antes"
+
+# o comando sugerido remove; se voltar, avisa de novo
+iorq "$ORQ" status 2>/dev/null | sed -n 's/^.*remover: //p' > "$T/remover"
+igual "um comando de remoção por linha" "$(grep -c '^git config --file ' "$T/remover")" 2
+bash "$T/remover"
+out="$(iorq "$ORQ" status 2>&1)"; cala "o comando sugerido resolve"
+iorq "$ORQ" esperar --max 1 >/dev/null 2>&1
+git -C "$IR/app" config user.name ensaio
+out="$(iorq "$ORQ" esperar --max 1 2>&1)"
+echo "$out" | grep -q "^identidade  app: user.name" && ok "voltou: avisa de novo" || nok "voltou: $out"
+git -C "$IR/app" config --unset user.name
+
+# author.* vence user.*: também conta
+git -C "$IR/api" config author.email ensaio@local
+out="$(iorq "$ORQ" status 2>&1)"
+echo "$out" | grep -q "api: author.email = ensaio@local (esperado: certa@exemplo)" && ok "author.* local também avisa" || nok "author.*: $out"
+git -C "$IR/api" config --unset author.email
+
+# só na worktree (extensions.worktreeConfig)
+git -C "$IR/app" config extensions.worktreeConfig true
+git -C "$IR/worktrees/app-wt-x" config --worktree user.name so-aqui
+out="$(iorq "$ORQ" status 2>&1)"
+echo "$out" | grep -q "worktrees/app-wt-x: user.name = so-aqui" && ok "config --worktree também avisa" || nok "config --worktree: $out"
+iorq "$ORQ" status 2>/dev/null | sed -n 's/^.*remover: //p' | bash
+out="$(iorq "$ORQ" status 2>&1)"; cala "o comando sugerido resolve na worktree"
+
+# sem identidade global não há com o que comparar
+git -C "$IR/app" config user.name unica; : > "$IG"
+out="$(iorq "$ORQ" status 2>&1)"; cala "sem identidade global: calado"
+for p in lider dev espelho; do
+  tr '\n' ' ' < "$HOME_ORQ/prompts/$p.md" | grep -q 'git config`.*git -c user.name=' && ok "$p: regra do git config" || nok "regra do git config em $p"
+done
+for p in lider dev; do
+  tr '\n' ' ' < "$HOME_ORQ/prompts/$p.md" | grep -qE '[Pp]are +\*\*antes de commitar\*\*' && ok "$p: para antes de commitar" || nok "parar antes de commitar em $p"
+done
+
 if [ "$falhas" -eq 0 ]; then echo "tudo verde"; else echo "$falhas falha(s)"; exit 1; fi

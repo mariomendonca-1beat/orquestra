@@ -30,6 +30,13 @@ repos irmãos (`jaguar-plus`, `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-
    uma skill dele pedir sessão (sessão ausente ou vencida, VPN fora), não tente logar nem
    contornar: escreva `PEDIDO DE LOGIN: /{{JP}}:devflow {{DEVFLOW_LOGIN}}` e pare. O
    orquestrador leva ao humano e te avisa quando puder seguir.
+9. **Nunca rode `git config` que grave chave** (`user.*` ou qualquer outra) em clone ou worktree dos repos:
+   a config de uma worktree é a do repositório inteiro, e a identidade de teste
+   passa a assinar os commits de todas as demandas (lição L16). Para ensaio, só no comando:
+   `git -c user.name=… -c user.email=… <comando>` ou `GIT_AUTHOR_*`/`GIT_COMMITTER_*`.
+   Viu o aviso `identidade git gravada no repo` (ou um autor estranho no `git log`)? Pare
+   **antes de commitar** e reporte no seu terminal, com a linha do aviso. Não remova por conta própria: a identidade é
+   corrigida com o OK do humano, e só depois você commita.
 
 ## Fase 1 — investigar e escrever o spec
 
